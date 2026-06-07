@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Configuration{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1><i class="bi bi-gear-fill me-2 text-secondary"></i>Configuration</h1>
+  <p class="text-muted small mb-0">All scheduling thresholds and weights. Changes take effect on the next schedule generation.</p>
+</div>
+
+<form method="POST" action="/config">
+  {% for cat in category_order %}
+  {% if grouped.get(cat) %}
+  <div class="card mb-3">
+    <div class="card-header fw-semibold small text-capitalize d-flex align-items-center gap-2">
+      {% if cat == 'scheduling' %}<i class="bi bi-calendar3"></i>
+      {% elif cat == 'compliance' %}<i class="bi bi-shield-check"></i>
+      {% elif cat == 'equity' %}<i class="bi bi-balance-scale"></i>
+      {% elif cat == 'fatigue' %}<i class="bi bi-battery-half"></i>
+      {% endif %}
+      {{ cat | title }}
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+        {% for row in grouped[cat] %}
+        <div class="col-md-6">
+          <label class="form-label small fw-medium">
+            {{ row.key | replace('_', ' ') | title }}
+            {% if row.key in readonly_keys %}
+              <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1" style="font-size:.65rem">read-only</span>
+            {% endif %}
+          </label>
+          {% if row.key in readonly_keys %}
+            <input class="form-control form-control-sm font-monospace" value="{{ row.value }}" disabled>
+          {% elif row.key == 'setup_complete' %}
+            <input class="form-control form-control-sm" value="{{ row.value }}" disabled>
+          {% elif row.value in ('TRUE', 'FALSE') %}
+            <select name="{{ row.key }}" class="form-select form-select-sm">
+              <option value="TRUE" {% if row.value == 'TRUE' %}selected{% endif %}>Yes — enabled</option>
+              <option value="FALSE" {% if row.value == 'FALSE' %}selected{% endif %}>No — disabled</option>
+            </select>
+          {% else %}
+            <input name="{{ row.key }}" class="form-control form-control-sm"
+                   value="{{ row.value }}"
+                   {% if row.key.endswith('_hours') or row.key.endswith('_days') or row.key.endswith('_weeks') or row.key.endswith('_minutes') or row.key.endswith('_threshold') or row.key in ('seniority_level',) %}
+                   type="number" step="any" min="0"
+                   {% endif %}>
+          {% endif %}
+          {% if row.description %}
+          <div class="form-text text-muted" style="font-size:.75rem">{{ row.description }}</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+  {% endfor %}
+
+  <button type="submit" class="btn btn-primary">Save All Changes</button>
+</form>
+{% endblock %}

@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Shift Scheduler{% endblock %}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    :root { --sw: 210px; }
+
+    /* ── Sidebar ─────────────────────────────── */
+    .sidebar {
+      width: var(--sw); height: 100vh; background: #1a1d20;
+      position: fixed; top: 0; left: 0; overflow-y: auto; z-index: 100;
+      display: flex; flex-direction: column;
+      scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.12) transparent;
+    }
+    .sidebar::-webkit-scrollbar { width: 3px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 2px; }
+
+    .sb-brand {
+      padding: 1rem .9rem .75rem; border-bottom: 1px solid rgba(255,255,255,.08);
+      flex-shrink: 0;
+    }
+    .sb-brand .app-name { color: #fff; font-weight: 700; font-size: .9rem; line-height: 1.2; }
+    .sb-brand .team-lbl { color: rgba(255,255,255,.4); font-size: .72rem; margin-top: .1rem; }
+
+    /* Role badge */
+    .sb-role {
+      margin: .5rem .9rem .25rem;
+      display: flex; align-items: center; gap: .4rem;
+      font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+      padding: .28rem .6rem; border-radius: .3rem;
+    }
+    .sb-role.role-manager { background: rgba(99,60,180,.25); color: #c4b5fd; }
+    .sb-role.role-planner { background: rgba(16,185,129,.2);  color: #6ee7b7; }
+    .sb-role.role-admin   { background: rgba(220,38,38,.25);  color: #fca5a5; }
+
+    /* Nav links */
+    .sb-nav { padding: .25rem 0; flex: 1; }
+    .sb-nav a {
+      display: flex; align-items: center; gap: .5rem;
+      color: rgba(255,255,255,.6); font-size: .83rem;
+      padding: .42rem .9rem; text-decoration: none;
+      border-radius: .3rem; margin: .05rem .5rem;
+      position: relative;
+    }
+    .sb-nav a:hover { color: #fff; background: rgba(255,255,255,.07); }
+    .sb-nav a.active { color: #fff; background: rgba(255,255,255,.12); }
+    .sb-nav a i { width: 16px; text-align: center; flex-shrink: 0; }
+
+    .sb-section {
+      color: rgba(255,255,255,.25); font-size: .65rem; font-weight: 700;
+      letter-spacing: .09em; text-transform: uppercase;
+      padding: .7rem .9rem .2rem;
+    }
+    .sb-divider { border-top: 1px solid rgba(255,255,255,.07); margin: .4rem .9rem; }
+
+    .notif-dot {
+      background: #dc2626; color: #fff; border-radius: 999px;
+      font-size: .62rem; font-weight: 700; padding: .08rem .38rem;
+      margin-left: auto; line-height: 1.4;
+    }
+
+    /* ── Main content ────────────────────────── */
+    .main-wrap { margin-left: var(--sw); padding: 1.5rem 1.75rem; min-height: 100vh; background: #f5f6f8; }
+    .page-header { margin-bottom: 1.25rem; }
+    .page-header h1 { font-size: 1.25rem; font-weight: 700; margin: 0; }
+
+    /* Shared badge styles */
+    .badge-active      { background:#d1fae5; color:#065f46; }
+    .badge-inactive    { background:#f3f4f6; color:#6b7280; }
+    .badge-pending     { background:#fef3c7; color:#92400e; }
+    .badge-approved    { background:#d1fae5; color:#065f46; }
+    .badge-denied      { background:#fee2e2; color:#991b1b; }
+    .badge-volunteered { background:#dbeafe; color:#1e40af; }
+    .badge-assigned    { background:#d1fae5; color:#065f46; }
+    .badge-declined    { background:#f3f4f6; color:#6b7280; }
+    .badge-normal        { background:#dbeafe; color:#1e40af; }
+    .badge-night         { background:#ede9fe; color:#4c1d95; }
+    .badge-early-morning { background:#fef3c7; color:#78350f; }
+    .badge-overnight     { background:#fee2e2; color:#7f1d1d; }
+    .table th { font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
+    .btn-action { padding: .2rem .55rem; font-size: .78rem; }
+    .card { border: 1px solid #e5e7eb; box-shadow: 0 1px 4px rgba(0,0,0,.05); border-radius: .5rem; }
+    .shift-pill { display:inline-block; padding:.18rem .45rem; border-radius:4px; font-size:.75rem; font-weight:600; color:#fff; }
+  </style>
+</head>
+<body>
+
+<nav class="sidebar">
+  <!-- Brand -->
+  <div class="sb-brand">
+    <div class="app-name">📅 Shift Scheduler</div>
+    <div class="team-lbl">{{ team_name }}</div>
+  </div>
+
+  <!-- Role badge -->
+  {% if current_role %}
+  <div class="sb-role role-{{ current_role }}">
+    <i class="bi bi-{% if current_role == 'manager' %}shield{% elif current_role == 'planner' %}graph-up{% else %}shield-lock{% endif %}"></i>
+    {{ current_role | title }}
+  </div>
+  {% endif %}
+
+  <div class="sb-nav">
+
+    <!-- Core -->
+    <a href="/manager" class="{% if current_path == '/manager' %}active{% endif %}">
+      <i class="bi bi-grid-1x2-fill"></i> Dashboard</a>
+
+    <a href="/schedule" class="{% if current_path.startswith('/schedule') %}active{% endif %}">
+      <i class="bi bi-calendar3"></i> Schedule</a>
+
+    <a href="/trades" class="{% if current_path.startswith('/trades') %}active{% endif %}">
+      <i class="bi bi-arrow-left-right"></i> Trades
+      {% if pending_trades > 0 %}<span class="notif-dot">{{ pending_trades }}</span>{% endif %}</a>
+
+    <a href="/manager/backups" class="{% if current_path.startswith('/manager/backups') %}active{% endif %}">
+      <i class="bi bi-person-plus-fill"></i> Backups
+      {% if pending_backups > 0 %}<span class="notif-dot">{{ pending_backups }}</span>{% endif %}</a>
+
+    <a href="/oncall" class="{% if current_path.startswith('/oncall') %}active{% endif %}">
+      <i class="bi bi-telephone-fill"></i> On-Call</a>
+
+    <div class="sb-divider"></div>
+
+    <!-- People -->
+    <div class="sb-section">People</div>
+    <a href="/employees" class="{% if current_path.startswith('/employees') %}active{% endif %}">
+      <i class="bi bi-people-fill"></i> Employees</a>
+    <a href="/pto" class="{% if current_path.startswith('/pto') %}active{% endif %}">
+      <i class="bi bi-calendar-minus-fill"></i> PTO</a>
+    <a href="/availability" class="{% if current_path.startswith('/availability') %}active{% endif %}">
+      <i class="bi bi-calendar-check-fill"></i> Availability</a>
+
+    <div class="sb-divider"></div>
+
+    <!-- Reports & Export -->
+    <div class="sb-section">Insights</div>
+    <a href="/reports/health" class="{% if '/reports/' in current_path %}active{% endif %}">
+      <i class="bi bi-clipboard-check"></i> Reports</a>
+    <a href="/export" class="{% if current_path.startswith('/export') %}active{% endif %}">
+      <i class="bi bi-download"></i> Export</a>
+
+    <div class="sb-divider"></div>
+
+    <!-- Setup -->
+    <div class="sb-section">Setup</div>
+    <a href="/shift-templates" class="{% if current_path.startswith('/shift-templates') %}active{% endif %}">
+      <i class="bi bi-clock-fill"></i> Shift Templates</a>
+    <a href="/holidays" class="{% if current_path.startswith('/holidays') %}active{% endif %}">
+      <i class="bi bi-calendar-event-fill"></i> Holidays</a>
+    <a href="/skills" class="{% if current_path.startswith('/skills') %}active{% endif %}">
+      <i class="bi bi-award-fill"></i> Skills</a>
+    <a href="/config" class="{% if current_path.startswith('/config') %}active{% endif %}">
+      <i class="bi bi-gear-fill"></i> Config</a>
+
+    <div class="sb-divider"></div>
+
+    <!-- Portals & tools -->
+    {% if current_role in ('manager', 'admin') %}
+    <a href="/planning" class="{% if current_path.startswith('/planning') %}active{% endif %}">
+      <i class="bi bi-graph-up"></i> Business Planning</a>
+    {% endif %}
+    {% if current_role == 'admin' %}
+    <a href="/admin" class="{% if current_path.startswith('/admin') %}active{% endif %}">
+      <i class="bi bi-shield-lock-fill"></i> Admin</a>
+    {% endif %}
+    <a href="/" class="{% if current_path == '/' %}active{% endif %}">
+      <i class="bi bi-display"></i> Team Dashboard</a>
+    <a href="/portal"><i class="bi bi-person-circle"></i> Employee Portal</a>
+    <a href="/help" class="{% if current_path.startswith('/help') %}active{% endif %}">
+      <i class="bi bi-question-circle"></i> Help</a>
+    <a href="/logout" class="text-danger-emphasis">
+      <i class="bi bi-box-arrow-left"></i> Sign Out</a>
+
+  </div><!-- /sb-nav -->
+</nav>
+
+<div class="main-wrap">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for category, message in messages %}
+    <div class="alert alert-{{ 'success' if category == 'success' else 'danger' if category == 'error' else 'warning' if category == 'warning' else 'info' }} alert-dismissible fade show py-2 mb-3" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+  {% endif %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

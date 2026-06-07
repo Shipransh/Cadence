@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}On-Call — Shift Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <h1><i class="bi bi-telephone-fill me-2 text-secondary"></i>On-Call Pool</h1>
+</div>
+
+<!-- How it works callout -->
+<div class="alert alert-light border mb-4 small">
+  <strong><i class="bi bi-info-circle me-1"></i>How assignment works:</strong>
+  The person at the top of the queue who is marked <strong>Available</strong> becomes Primary on-call.
+  The next available person becomes Secondary. After assigning, Primary moves to the bottom of the queue;
+  Secondary moves halfway back. Queue position determines priority.
+</div>
+
+<div class="row g-3">
+  <!-- Queue panel -->
+  <div class="col-md-6">
+    <div class="card p-3 mb-3">
+      <h6 class="fw-semibold mb-3">Queue (priority order)</h6>
+      {% if pool %}
+      <table class="table table-sm mb-2">
+        <thead class="table-light">
+          <tr>
+            <th style="width:36px;">#</th>
+            <th>Name</th>
+            {% for w in pool[0].weeks %}<th class="text-center small" style="min-width:64px;">{{ w.week_label }}</th>{% endfor %}
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in pool %}
+          <tr>
+            <td class="text-muted small">{{ loop.index }}</td>
+            <td>
+              <strong>{{ p.name }}</strong>
+              <div class="text-muted small">{{ p.weeks_served or 0 }} wks served</div>
+            </td>
+            {% for w in p.weeks %}
+            <td class="text-center">
+              <form method="POST" action="/oncall/availability" class="mb-0">
+                <input type="hidden" name="employee_id" value="{{ p.employee_id }}">
+                <input type="hidden" name="week_start" value="{{ w.week_start }}">
+                <input type="hidden" name="available" value="{{ 'N' if w.available == 'Y' else 'Y' }}">
+                <button type="submit" class="btn btn-sm {% if w.available == 'Y' %}btn-success{% else %}btn-outline-secondary{% endif %}"
+                  style="padding:.15rem .4rem; font-size:.75rem;"
+                  title="{{ 'Available — click to mark unavailable' if w.available == 'Y' else 'Unavailable — click to mark available' }}">
+                  {% if w.available == 'Y' %}<i class="bi bi-check-lg"></i>{% else %}<i class="bi bi-x-lg"></i>{% endif %}
+                </button>
+              </form>
+            </td>
+            {% endfor %}
+            <td class="text-end">
+              <div class="d-flex gap-1 justify-content-end">
+                <form method="POST" action="/oncall/reorder">
+                  <input type="hidden" name="employee_id" value="{{ p.employee_id }}">
+                  <input type="hidden" name="direction" value="up">
+                  <button class="btn btn-outline-secondary btn-action" {% if loop.first %}disabled{% endif %}
+                    title="Move up">↑</button>
+                </form>
+                <form method="POST" action="/oncall/reorder">
+                  <input type="hidden" name="employee_id" value="{{ p.employee_id }}">
+                  <input type="hidden" name="direction" value="down">
+                  <button class="btn btn-outline-secondary btn-action" {% if loop.last %}disabled{% endif %}
+                    title="Move down">↓</button>
+                </form>
+                <form method="POST" action="/oncall/remove">
+                  <input type="hidden" name="employee_id" value="{{ p.employee_id }}">
+                  <button class="btn btn-outline-danger btn-action"
+                    onclick="return confirm('Remove {{ p.name }} from on-call pool?')"
+                    title="Remove">✕</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="small text-muted"><i class="bi bi-check-lg text-success me-1"></i>= Available &nbsp; <i class="bi bi-x-lg text-secondary me-1"></i>= Unavailable. Click to toggle.</div>
+      {% else %}
+      <p class="text-muted small">No members in the on-call pool yet.</p>
+      {% endif %}
+    </div>
+
+    <div class="card p-3">
+      <h6 class="fw-semibold mb-2">Add to Pool</h6>
+      <form method="POST" action="/oncall/add" class="d-flex gap-2">
+        <select name="employee_id" class="form-select form-select-sm">
+          <option value="">— Select employee —</option>
+          {% for e in active_not_in_pool %}
+          <option value="{{ e.id }}">{{ e.name }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Add</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Assign + projection panel -->
+  <div class="col-md-6">
+    <div class="card p-3 mb-3">
+      <h6 class="fw-semibold mb-2">Generate On-Call Assignment</h6>
+      <form method="POST" action="/oncall/generate" class="d-flex gap-2 align-items-end">
+        <div>
+          <label class="form-label small mb-1">Week starting</label>
+          <input type="date" name="week_start" class="form-control form-control-sm"
+            value="{{ today_monday }}">
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Assign</button>
+      </form>
+    </div>
+
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="fw-semibold mb-0">On-Call Preview</h6>
+        <button class="btn btn-link btn-sm p-0" id="toggleWeeks" onclick="toggleAllWeeks()">Show 8 weeks</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Week of</th><th>Primary</th><th>Secondary</th></tr></thead>
+          <tbody>
+            {% for week in upcoming %}
+            <tr {% if loop.index > 4 %}class="extra-weeks d-none"{% endif %}>
+              <td class="small text-muted">{{ week.week_start }}</td>
+              <td class="small fw-medium">{{ week.primary_name or '—' }}</td>
+              <td class="small text-muted">{{ week.secondary_name or '—' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleAllWeeks() {
+  const rows = document.querySelectorAll('.extra-weeks');
+  const btn = document.getElementById('toggleWeeks');
+  const hidden = rows[0] && rows[0].classList.contains('d-none');
+  rows.forEach(r => r.classList.toggle('d-none', !hidden));
+  btn.textContent = hidden ? 'Show less' : 'Show 8 weeks';
+}
+</script>
+{% endblock %}

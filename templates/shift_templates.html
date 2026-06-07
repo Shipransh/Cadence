@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block title %}Shift Templates{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <h1><i class="bi bi-clock-fill me-2 text-secondary"></i>Shift Templates</h1>
+  <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addModal">
+    <i class="bi bi-plus me-1"></i>New Template
+  </button>
+</div>
+
+<div class="card">
+  <div class="card-body p-0">
+    {% if templates %}
+    <table class="table table-hover mb-0">
+      <thead class="table-light">
+        <tr><th>ID</th><th>Name</th><th>Hours</th><th>Type</th><th>Headcount</th><th>Required Skills</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for t in templates %}
+        {% set req_skill_names = [] %}
+        {% if t.required_skills %}
+          {% for sid in t.required_skills.split(',') %}
+            {% set sk = skills | selectattr('skill_id','equalto',sid.strip()) | first | default(None) %}
+            {% if sk %}{% set _ = req_skill_names.append(sk.skill_name) %}{% endif %}
+          {% endfor %}
+        {% endif %}
+        <tr>
+          <td class="text-muted small font-monospace">{{ t.shift_id }}</td>
+          <td class="fw-medium small">{{ t.name }}</td>
+          <td class="small text-muted">{{ t.start_time }}–{{ t.end_time }}</td>
+          <td><span class="badge badge-{{ t.shift_type }}">{{ t.shift_type }}</span></td>
+          <td class="small">{{ t.min_headcount }}–{{ t.max_headcount }}</td>
+          <td class="small text-muted">
+            {% if req_skill_names %}{{ req_skill_names | join(', ') }}{% else %}—{% endif %}
+          </td>
+          <td>
+            {% if t.active == 'TRUE' %}
+              <span class="badge badge-active">Active</span>
+            {% else %}
+              <span class="badge badge-inactive">Inactive</span>
+            {% endif %}
+          </td>
+          <td class="text-end d-flex gap-1 justify-content-end">
+            <button class="btn btn-outline-secondary btn-action"
+                    onclick='openEdit({{ t | tojson }})'>Edit</button>
+            {% if t.active == 'TRUE' %}
+            <form method="POST" action="/shift-templates/{{ t.shift_id }}/deactivate">
+              <button class="btn btn-outline-danger btn-action">Deactivate</button>
+            </form>
+            {% else %}
+            <form method="POST" action="/shift-templates/{{ t.shift_id }}/activate">
+              <button class="btn btn-outline-success btn-action">Activate</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-center text-muted py-5">
+      <i class="bi bi-clock fs-1 d-block mb-2 opacity-25"></i>
+      No shift templates yet. Create one to define your shift structure.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Add Template Modal -->
+<div class="modal fade" id="addModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <form method="POST" action="/shift-templates" class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">New Shift Template</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="addBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Template</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Template Modal -->
+<div class="modal fade" id="editModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <form method="POST" id="editForm" class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Edit Shift Template</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="editBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ALL_SKILLS = {{ skills | tojson }};
+
+function buildShiftForm(t) {
+  const types = ["normal","early-morning","night","overnight"];
+  const reqIds = t && t.required_skills ? t.required_skills.split(",").map(s=>s.trim()) : [];
+  const prefIds = t && t.preferred_skills ? t.preferred_skills.split(",").map(s=>s.trim()) : [];
+
+  let skillsHtml = ALL_SKILLS.map(s => `
+    <div class="form-check form-check-inline">
+      <input class="form-check-input req-skill" type="checkbox" name="required_skills"
+             value="${s.skill_id}" id="req_${s.skill_id}" ${reqIds.includes(s.skill_id)?'checked':''}>
+      <label class="form-check-label small" for="req_${s.skill_id}">${s.skill_name}</label>
+    </div>`).join("");
+  let prefHtml = ALL_SKILLS.map(s => `
+    <div class="form-check form-check-inline">
+      <input class="form-check-input" type="checkbox" name="preferred_skills"
+             value="${s.skill_id}" id="pref_${s.skill_id}" ${prefIds.includes(s.skill_id)?'checked':''}>
+      <label class="form-check-label small" for="pref_${s.skill_id}">${s.skill_name}</label>
+    </div>`).join("");
+
+  const autoType = t ? classifyType(t.start_time, t.end_time) : "normal";
+  const shiftType = t ? t.shift_type : "normal";
+
+  return `
+    <div class="row g-2 mb-3">
+      <div class="col-md-6">
+        <label class="form-label small">Name <span class="text-danger">*</span></label>
+        <input name="name" class="form-control form-control-sm" value="${t?t.name:''}" required>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small">Break (min) <span class="text-muted" title="Unpaid break deducted from paid hours">ⓘ</span></label>
+        <input name="break_minutes" type="number" class="form-control form-control-sm break-input" value="${t?t.break_minutes:'0'}" min="0" oninput="updateHours(this)">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small">Overlap (min)</label>
+        <input name="overlap_minutes" type="number" class="form-control form-control-sm" value="${t?t.overlap_minutes:'15'}" min="0">
+      </div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-md-3">
+        <label class="form-label small">Start Time <span class="text-danger">*</span></label>
+        <input name="start_time" type="time" class="form-control form-control-sm shift-time"
+               value="${t?t.start_time:''}" required oninput="autoClassify(this); updateHours(this);">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small">End Time <span class="text-danger">*</span></label>
+        <input name="end_time" type="time" class="form-control form-control-sm shift-time"
+               value="${t?t.end_time:''}" required oninput="autoClassify(this); updateHours(this);">
+      </div>
+      <div class="col-md-3 paid-hours-col" style="display:flex;flex-direction:column;justify-content:flex-end;">
+        <div class="form-control form-control-sm bg-light text-center paid-hours-display" title="Paid hours = duration − break">— paid hrs</div>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small">Min Headcount</label>
+        <input name="min_headcount" type="number" class="form-control form-control-sm" value="${t?t.min_headcount:'1'}" min="1">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small">Max Headcount</label>
+        <input name="max_headcount" type="number" class="form-control form-control-sm" value="${t?t.max_headcount:'1'}" min="1">
+      </div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-md-6">
+        <label class="form-label small">Days of Week</label>
+        <div class="d-flex flex-wrap gap-2">
+          ${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((lbl,i) => {
+            const checked = (!t || !t.days_of_week || t.days_of_week.split(',').map(x=>x.trim()).includes(String(i))) ? 'checked' : '';
+            return `<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="days_of_week" value="${i}" id="dow${i}" ${checked}><label class="form-check-label small" for="dow${i}">${lbl}</label></div>`;
+          }).join('')}
+        </div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small">Shift Type <span class="text-muted">(auto-detected, overridable)</span></label>
+        <select name="shift_type" class="form-select form-select-sm" id="shiftTypeSelect">
+          ${types.map(tp=>`<option value="${tp}" ${shiftType===tp?'selected':''}>${tp}</option>`).join("")}
+        </select>
+        <div class="form-text auto-type-hint">Auto-detected: <strong>${autoType}</strong></div>
+      </div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label small">Required Skills <span class="text-muted">(all must be met)</span></label>
+      <div>${skillsHtml || '<span class="text-muted small">No skills defined</span>'}</div>
+    </div>
+    <div class="mb-0">
+      <label class="form-label small">Preferred Skills <span class="text-muted">(soft preference)</span></label>
+      <div>${prefHtml || '<span class="text-muted small">No skills defined</span>'}</div>
+    </div>`;
+}
+
+function classifyType(start, end) {
+  if (!start || !end) return "normal";
+  const [sh, sm] = start.split(":").map(Number);
+  const [eh, em] = end.split(":").map(Number);
+  const s = sh*60+sm, e = eh*60+em;
+  if (e < s) return "overnight";
+  if (s < 420) return "early-morning";
+  if (e > 1320) return "night";
+  return "normal";
+}
+
+function updateHours(input) {
+  const form = input.closest("form");
+  const s = form.querySelector('[name=start_time]').value;
+  const e = form.querySelector('[name=end_time]').value;
+  const brk = parseInt(form.querySelector('[name=break_minutes]').value || "0");
+  const display = form.querySelector('.paid-hours-display');
+  if (!display || !s || !e) return;
+  const [sh, sm] = s.split(":").map(Number);
+  const [eh, em] = e.split(":").map(Number);
+  let dur = (eh * 60 + em) - (sh * 60 + sm);
+  if (dur <= 0) dur += 1440;
+  const paid = Math.max(0, (dur - brk) / 60);
+  display.textContent = paid.toFixed(1) + " paid hrs";
+  display.style.color = paid >= 7 ? "#16a34a" : "#6b7280";
+}
+
+function autoClassify(input) {
+  const form = input.closest("form");
+  const s = form.querySelector('[name=start_time]').value;
+  const e = form.querySelector('[name=end_time]').value;
+  if (!s || !e) return;
+  const t = classifyType(s, e);
+  const sel = form.querySelector('[name=shift_type]');
+  if (sel) sel.value = t;
+  const hint = form.querySelector('.auto-type-hint strong');
+  if (hint) hint.textContent = t;
+}
+
+// Pre-fill the add modal form
+document.getElementById("addModal").addEventListener("show.bs.modal", () => {
+  document.querySelector("#addModal .modal-body").innerHTML = buildShiftForm(null);
+});
+
+function openEdit(t) {
+  document.getElementById("editForm").action = "/shift-templates/" + t.shift_id;
+  document.getElementById("editBody").innerHTML = buildShiftForm(t);
+  new bootstrap.Modal(document.getElementById("editModal")).show();
+}
+</script>
+{% endblock %}

@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Manager Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center mb-3">
+  <h1><i class="bi bi-grid-1x2-fill me-2 text-secondary"></i>Manager Dashboard</h1>
+  <span class="text-muted small">Week of {{ week_label }}</span>
+</div>
+
+<!-- ── 3 KPI cards ──────────────────────────────────────────────── -->
+<div class="row g-3 mb-4">
+
+  <div class="col-sm-4">
+    <div class="card p-3">
+      <div class="text-muted small mb-1">Team</div>
+      <div class="fs-2 fw-bold">{{ active_employees }}</div>
+      <div class="text-muted small">active employees</div>
+      <div class="mt-2">
+        <a href="/employees" class="small text-decoration-none">Manage roster →</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-sm-4">
+    <div class="card p-3">
+      <div class="text-muted small mb-1">This week</div>
+      <div class="fs-2 fw-bold {% if coverage_gaps > 0 %}text-danger{% else %}text-success{% endif %}">
+        {{ shifts_this_week }}
+        {% if coverage_gaps > 0 %}
+        <span class="fs-6 fw-normal text-danger ms-1"><i class="bi bi-exclamation-triangle-fill"></i> {{ coverage_gaps }} gap{{ 's' if coverage_gaps != 1 }}</span>
+        {% else %}
+        <span class="fs-6 fw-normal text-success ms-1"><i class="bi bi-check-circle-fill"></i> Full coverage</span>
+        {% endif %}
+      </div>
+      <div class="text-muted small">published shifts</div>
+      <div class="mt-2 d-flex gap-2">
+        <a href="/schedule?week={{ week_start }}" class="small text-decoration-none">Schedule →</a>
+        <a href="/reports/health" class="small text-decoration-none">Health check →</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-sm-4">
+    <div class="card p-3">
+      <div class="text-muted small mb-1">Pending actions</div>
+      <div class="fs-2 fw-bold {% if total_pending > 0 %}text-warning{% endif %}">{{ total_pending }}</div>
+      <div class="small">
+        {% if pending_trades_count %}<a href="/trades" class="text-muted text-decoration-none">{{ pending_trades_count }} trade{{ 's' if pending_trades_count != 1 }}</a>{% endif %}
+        {% if pending_pto_count %}{% if pending_trades_count %} · {% endif %}<a href="/pto" class="text-muted text-decoration-none">{{ pending_pto_count }} PTO</a>{% endif %}
+        {% if pending_backups_count %}{% if pending_trades_count or pending_pto_count %} · {% endif %}<a href="/manager/backups" class="text-muted text-decoration-none">{{ pending_backups_count }} backup{{ 's' if pending_backups_count != 1 }}</a>{% endif %}
+        {% if total_pending == 0 %}<span class="text-muted">Nothing pending</span>{% endif %}
+      </div>
+      <div class="mt-2">
+        <a href="/schedule/generate" class="btn btn-sm btn-primary">
+          <i class="bi bi-cpu me-1"></i>Generate schedule
+        </a>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ── iCal stale alert ─────────────────────────────────────────── -->
+{% if stale_ical_count > 0 %}
+<div class="alert alert-info py-2 mb-3 d-flex justify-content-between align-items-center">
+  <span><i class="bi bi-calendar-x me-1"></i>{{ stale_ical_count }} employee calendar{{ 's' if stale_ical_count != 1 }} out of date (schedule changed).</span>
+  <a href="/export" class="btn btn-sm btn-outline-info">Regenerate iCal →</a>
+</div>
+{% endif %}
+
+<div class="row g-3">
+
+  <!-- ── Hours utilisation RAG ────────────────────────────────── -->
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center py-2">
+        <span class="fw-semibold small">Weekly Hours — {{ week_label }}</span>
+        <span class="small text-muted">Green ±5% · Yellow ±10% · Red beyond</span>
+      </div>
+      <div class="card-body p-0" style="overflow-y:auto; max-height:340px;">
+        {% if hours_rag %}
+        <table class="table table-sm mb-0">
+          <thead class="table-light" style="position:sticky;top:0;">
+            <tr>
+              <th>Employee</th>
+              <th class="text-end">Scheduled</th>
+              <th class="text-end">Limit</th>
+              <th class="text-center" style="width:60px;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in hours_rag %}
+            <tr>
+              <td class="small fw-medium">{{ r.name }}</td>
+              <td class="text-end small">{{ r.scheduled_hours }}h</td>
+              <td class="text-end small text-muted">{{ r.target_hours }}h</td>
+              <td class="text-center">
+                {% if r.rag == 'green' %}
+                  <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#16a34a;" title="On track"></span>
+                {% elif r.rag == 'yellow' %}
+                  <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#d97706;" title="Near limit"></span>
+                {% else %}
+                  <span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#dc2626;" title="Over/under by >10%"></span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <div class="text-center text-muted py-4 small">No schedules published for this week.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- ── On-Call preview + actions ─────────────────────────────── -->
+  <div class="col-lg-5">
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center py-2">
+        <span class="fw-semibold small">On-Call — Next 4 Weeks</span>
+        <a href="/oncall" class="small">Manage →</a>
+      </div>
+      {% if oncall_preview %}
+      <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+          <thead class="table-light"><tr><th>Week</th><th>Primary</th><th>Secondary</th></tr></thead>
+          <tbody>
+            {% for w in oncall_preview %}
+            <tr>
+              <td class="small text-muted">{{ w.week_start }}</td>
+              <td class="small fw-medium">{{ w.primary_name or '—' }}</td>
+              <td class="small text-muted">{{ w.secondary_name or '—' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card-body py-3 text-center text-muted small">
+        No on-call assigned. <a href="/oncall">Set up →</a>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Quick links -->
+    <div class="card p-3">
+      <div class="fw-semibold small mb-2">Quick links</div>
+      <div class="d-flex flex-column gap-1">
+        <a href="/schedule?week={{ week_start }}" class="text-decoration-none small"><i class="bi bi-calendar3 me-2 text-muted"></i>This week's schedule</a>
+        <a href="/export/pptx?week={{ week_start }}" class="text-decoration-none small"><i class="bi bi-file-earmark-ppt me-2 text-muted"></i>Export weekly PPTX</a>
+        <a href="/reports/equity" class="text-decoration-none small"><i class="bi bi-bar-chart me-2 text-muted"></i>Equity report</a>
+        <a href="/employees" class="text-decoration-none small"><i class="bi bi-people me-2 text-muted"></i>Employees</a>
+        <a href="/shift-templates" class="text-decoration-none small"><i class="bi bi-clock me-2 text-muted"></i>Shift templates &amp; breaks</a>
+        <a href="/config" class="text-decoration-none small"><i class="bi bi-gear me-2 text-muted"></i>Configuration (hour limits)</a>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

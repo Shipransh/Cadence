@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Setup — Shift Scheduler</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background: #f8f9fa; }
+    .wizard-card { max-width: 640px; margin: 4rem auto; }
+    .step-indicator { display: flex; gap: 0; margin-bottom: 2rem; }
+    .step-dot {
+      width: 2rem; height: 2rem; border-radius: 50%; border: 2px solid #dee2e6;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .8rem; font-weight: 700; color: #9ca3af; background: #fff; flex-shrink: 0;
+    }
+    .step-dot.active { border-color: #3b82f6; color: #3b82f6; }
+    .step-dot.done   { border-color: #22c55e; background: #22c55e; color: #fff; }
+    .step-line { flex: 1; height: 2px; background: #dee2e6; align-self: center; margin: 0 .25rem; }
+    .step-line.done { background: #22c55e; }
+    .step-pane { display: none; }
+    .step-pane.active { display: block; }
+    .col-map-row { display: flex; align-items: center; gap .5rem; margin-bottom: .5rem; }
+    .col-map-label { min-width: 150px; font-weight: 500; font-size: .9rem; }
+    .required-star { color: #ef4444; }
+    #validation-summary .row-error { color: #dc2626; font-size: .8rem; }
+    #validation-summary .row-warn  { color: #d97706; font-size: .8rem; }
+  </style>
+</head>
+<body>
+<div class="wizard-card">
+  <div class="card border-0 shadow-sm p-4">
+    <h4 class="fw-bold mb-1">Welcome to Shift Scheduler</h4>
+    <p class="text-muted small mb-4">Let's set up your team. This takes about 2 minutes.</p>
+
+    <!-- Step indicator -->
+    <div class="step-indicator" id="stepIndicator">
+      <div class="step-dot active" id="dot1">1</div>
+      <div class="step-line" id="line1"></div>
+      <div class="step-dot" id="dot2">2</div>
+      <div class="step-line" id="line2"></div>
+      <div class="step-dot" id="dot3">3</div>
+      <div class="step-line" id="line3"></div>
+      <div class="step-dot" id="dot4">4</div>
+      <div class="step-line" id="line4"></div>
+      <div class="step-dot" id="dot5">5</div>
+    </div>
+
+    <!-- Step 1: Team name -->
+    <div class="step-pane active" id="step1">
+      <h5 class="mb-3">Team name</h5>
+      <div class="mb-3">
+        <label class="form-label">What is your team called?</label>
+        <input type="text" class="form-control" id="teamNameInput" placeholder="e.g. Ops Team A" value="">
+        <div class="form-text">Shown in schedules, exports, and the portal.</div>
+      </div>
+      <button class="btn btn-primary" onclick="goStep(2)">Next →</button>
+    </div>
+
+    <!-- Step 2: Upload roster -->
+    <div class="step-pane" id="step2">
+      <h5 class="mb-3">Upload your roster</h5>
+      <p class="text-muted small">Upload an Excel or CSV file exported from your HR system. You'll map the columns in the next step.</p>
+      <div class="mb-3">
+        <input type="file" class="form-control" id="rosterFile" accept=".xlsx,.xls,.csv">
+        <div class="form-text">Accepts .xlsx and .csv</div>
+      </div>
+      <div id="uploadError" class="text-danger small mb-2" style="display:none"></div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary" id="uploadBtn" onclick="uploadFile()">Upload &amp; Detect Columns →</button>
+        <button class="btn btn-link text-muted" onclick="skipRoster()">Skip — I'll add employees manually</button>
+      </div>
+      <button class="btn btn-link text-muted p-0 mt-2" onclick="goStep(1)">← Back</button>
+    </div>
+
+    <!-- Step 3: Column mapping -->
+    <div class="step-pane" id="step3">
+      <h5 class="mb-3">Map columns</h5>
+      <p class="text-muted small">Match your file's columns to the app's fields. <strong>ID</strong> and <strong>Name</strong> are required.</p>
+
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Employee ID <span class="required-star">*</span></label>
+        <div class="mb-2">
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="idMode" id="idModeColumn" value="column" checked onchange="toggleIdMode()">
+            <label class="form-check-label" for="idModeColumn">Use an existing column</label>
+          </div>
+          <select class="form-select form-select-sm mt-1 ms-4" id="idColumnSelect" style="max-width:260px"></select>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="idMode" id="idModeGenerate" value="generate" onchange="toggleIdMode()">
+          <label class="form-check-label" for="idModeGenerate">Generate IDs automatically</label>
+        </div>
+        <div id="prefixRow" class="ms-4 mt-1" style="display:none">
+          <div class="input-group" style="max-width:260px">
+            <span class="input-group-text text-muted small">Prefix (optional)</span>
+            <input type="text" class="form-control form-control-sm" id="fallbackPrefix" placeholder="EMP-">
+          </div>
+          <div class="form-text">IDs will be: EMP-1, EMP-2, ...</div>
+        </div>
+        <div class="mt-2">
+          <input type="text" class="form-control form-control-sm" id="idDescription" placeholder="e.g. Badge numbers from HR system" style="max-width:360px">
+          <div class="form-text">Optional note about the ID format (for your reference).</div>
+        </div>
+      </div>
+
+      <div id="fieldMappingRows"></div>
+
+      <div class="mt-3">
+        <button class="btn btn-primary" onclick="runPreview()">Preview Validation →</button>
+        <button class="btn btn-link text-muted" onclick="goStep(2)">← Back</button>
+      </div>
+    </div>
+
+    <!-- Step 4: Validation preview -->
+    <div class="step-pane" id="step4">
+      <h5 class="mb-3">Review</h5>
+      <div id="validation-summary"></div>
+      <div class="mt-3 d-flex gap-2">
+        <button class="btn btn-success" id="confirmBtn" onclick="confirmImport()">Confirm &amp; Import →</button>
+        <button class="btn btn-link text-muted" onclick="goStep(3)">← Back</button>
+      </div>
+    </div>
+
+    <!-- Step 5: Done -->
+    <div class="step-pane" id="step5">
+      <div class="text-center py-3">
+        <div class="fs-1 mb-2">🎉</div>
+        <h5 class="fw-bold">You're set up.</h5>
+        <p class="text-muted" id="doneMsg"></p>
+        <a href="/manager" class="btn btn-primary mt-2">Go to Manager Dashboard →</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+let _token = null;
+let _columns = [];
+let _skipRoster = false;
+
+const OPTIONAL_FIELDS = [
+  { key: "name",             label: "Name",              required: true  },
+  { key: "email",            label: "Email",             required: false },
+  { key: "role",             label: "Role / Job Title",  required: false },
+  { key: "employment_type",  label: "Employment Type",   required: false },
+  { key: "max_hours_week",   label: "Max Hours / Week",  required: false },
+  { key: "min_hours_week",   label: "Min Hours / Week",  required: false },
+  { key: "hire_date",        label: "Hire Date",         required: false },
+  { key: "seniority_level",  label: "Seniority Level",   required: false },
+];
+
+function goStep(n) {
+  document.querySelectorAll(".step-pane").forEach((p, i) => {
+    p.classList.toggle("active", i + 1 === n);
+  });
+  for (let i = 1; i <= 5; i++) {
+    const dot = document.getElementById("dot" + i);
+    if (i < n)       { dot.className = "step-dot done"; dot.innerHTML = "✓"; }
+    else if (i === n){ dot.className = "step-dot active"; dot.innerHTML = i; }
+    else             { dot.className = "step-dot"; dot.innerHTML = i; }
+  }
+  for (let i = 1; i <= 4; i++) {
+    document.getElementById("line" + i).className = "step-line" + (i < n ? " done" : "");
+  }
+}
+
+function toggleIdMode() {
+  const gen = document.getElementById("idModeGenerate").checked;
+  document.getElementById("idColumnSelect").closest(".mb-2").style.display = gen ? "none" : "";
+  document.getElementById("prefixRow").style.display = gen ? "" : "none";
+}
+
+async function uploadFile() {
+  const file = document.getElementById("rosterFile").files[0];
+  if (!file) { showErr("Please choose a file first."); return; }
+
+  const fd = new FormData();
+  fd.append("file", file);
+  document.getElementById("uploadBtn").disabled = true;
+
+  const res = await fetch("/setup/validate", { method: "POST", body: fd });
+  const data = await res.json();
+  document.getElementById("uploadBtn").disabled = false;
+
+  if (data.error) { showErr(data.error); return; }
+
+  _token = data.token;
+  _columns = data.columns;
+  buildMappingUI(data.columns, data.saved_mapping || {});
+  goStep(3);
+}
+
+function buildMappingUI(columns, saved) {
+  const sel = document.getElementById("idColumnSelect");
+  sel.innerHTML = '<option value="">— select column —</option>';
+  columns.forEach(c => {
+    const o = document.createElement("option");
+    o.value = c; o.textContent = c;
+    if (saved.id === c) o.selected = true;
+    sel.appendChild(o);
+  });
+
+  const container = document.getElementById("fieldMappingRows");
+  container.innerHTML = "<hr><div class='fw-semibold small text-muted mb-2'>Other fields (optional)</div>";
+  OPTIONAL_FIELDS.forEach(f => {
+    const row = document.createElement("div");
+    row.className = "d-flex align-items-center gap-2 mb-2";
+    const label = document.createElement("div");
+    label.style.minWidth = "160px";
+    label.style.fontSize = ".88rem";
+    label.textContent = f.label + (f.required ? " *" : "");
+    const select = document.createElement("select");
+    select.className = "form-select form-select-sm";
+    select.style.maxWidth = "220px";
+    select.id = "map_" + f.key;
+    select.innerHTML = '<option value="">— not in my file —</option>';
+    columns.forEach(c => {
+      const o = document.createElement("option");
+      o.value = c; o.textContent = c;
+      if (saved[f.key] === c) o.selected = true;
+      select.appendChild(o);
+    });
+    row.appendChild(label);
+    row.appendChild(select);
+    container.appendChild(row);
+  });
+}
+
+function skipRoster() {
+  _skipRoster = true;
+  confirmImport();
+}
+
+function getMapping() {
+  const mode = document.querySelector('input[name="idMode"]:checked').value;
+  const m = {};
+  if (mode === "column") {
+    m.id = document.getElementById("idColumnSelect").value;
+  }
+  OPTIONAL_FIELDS.forEach(f => {
+    const sel = document.getElementById("map_" + f.key);
+    if (sel && sel.value) m[f.key] = sel.value;
+  });
+  return m;
+}
+
+async function runPreview() {
+  const mode = document.querySelector('input[name="idMode"]:checked').value;
+  const prefix = document.getElementById("fallbackPrefix").value.trim();
+
+  if (mode === "column" && !document.getElementById("idColumnSelect").value) {
+    alert("Please select the column to use as Employee ID.");
+    return;
+  }
+
+  const res = await fetch("/setup/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: _token, mapping: getMapping(), id_mode: mode, fallback_prefix: prefix }),
+  });
+  const data = await res.json();
+  if (data.error) { alert(data.error); return; }
+
+  let html = `
+    <div class="mb-3">
+      <div class="d-flex gap-3 flex-wrap">
+        <span class="badge bg-success-subtle text-success-emphasis px-3 py-2">✓ ${data.to_insert} to import</span>
+        ${data.to_update > 0 ? `<span class="badge bg-warning-subtle text-warning-emphasis px-3 py-2">↻ ${data.to_update} to update</span>` : ""}
+        ${data.skipped > 0  ? `<span class="badge bg-danger-subtle text-danger-emphasis px-3 py-2">✗ ${data.skipped} skipped</span>` : ""}
+        ${data.warnings.length > 0 ? `<span class="badge bg-warning-subtle text-warning-emphasis px-3 py-2">⚠ ${data.warnings.length} warnings</span>` : ""}
+      </div>
+    </div>`;
+
+  if (data.errors.length) {
+    html += "<div class='small mb-2 fw-semibold text-danger'>Errors (rows will be skipped)</div><ul class='small text-danger mb-3'>";
+    data.errors.forEach(e => { html += `<li>Row ${e.row} — ${e.field}: ${e.message}</li>`; });
+    html += "</ul>";
+  }
+  if (data.warnings.length) {
+    html += "<div class='small mb-2 fw-semibold text-warning'>Warnings (will import with defaults)</div><ul class='small text-warning mb-3'>";
+    data.warnings.forEach(w => { html += `<li>Row ${w.row} — ${w.field}: ${w.message}</li>`; });
+    html += "</ul>";
+  }
+
+  if (data.to_update > 0) {
+    html += `<div class="form-check mb-2">
+      <input class="form-check-input" type="checkbox" id="deactivateMissing">
+      <label class="form-check-label small" for="deactivateMissing">Deactivate employees not present in this file</label>
+    </div>`;
+  }
+
+  document.getElementById("validation-summary").innerHTML = html;
+  goStep(4);
+}
+
+async function confirmImport() {
+  const teamName = document.getElementById("teamNameInput").value.trim();
+  if (!teamName) { goStep(1); document.getElementById("teamNameInput").focus(); return; }
+
+  const mode = _skipRoster ? "column" : document.querySelector('input[name="idMode"]:checked').value;
+  const prefix = _skipRoster ? "" : document.getElementById("fallbackPrefix").value.trim();
+  const deactivate = !_skipRoster && document.getElementById("deactivateMissing")?.checked;
+  const desc = document.getElementById("idDescription").value.trim();
+
+  const btn = document.getElementById("confirmBtn");
+  if (btn) btn.disabled = true;
+
+  const res = await fetch("/setup/confirm", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      token: _token,
+      mapping: _skipRoster ? {} : getMapping(),
+      id_mode: mode,
+      fallback_prefix: prefix,
+      deactivate_missing: deactivate,
+      team_name: teamName,
+      roster_id_description: desc,
+      skip_roster: _skipRoster,
+    }),
+  });
+  const data = await res.json();
+  if (btn) btn.disabled = false;
+  if (data.error) { alert(data.error); return; }
+
+  let msg = `${teamName}'s scheduler is ready.`;
+  if (!_skipRoster) msg += ` ${data.imported} employee(s) imported.`;
+  document.getElementById("doneMsg").textContent = msg;
+  goStep(5);
+}
+
+function showErr(msg) {
+  const el = document.getElementById("uploadError");
+  el.textContent = msg;
+  el.style.display = "";
+}
+</script>
+</body>
+</html>

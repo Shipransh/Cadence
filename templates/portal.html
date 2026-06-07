@@ -1,0 +1,189 @@
+{% extends "base_public.html" %}
+{% block title %}{{ employee.name }} — My Shifts{% endblock %}
+
+{% block content %}
+<!-- Header -->
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <h5 class="fw-bold mb-0">{{ employee.name }}</h5>
+    <div class="text-muted small">
+      {{ employee.role or 'Employee' }} ·
+      <a href="/portal">Switch</a> ·
+      <a href="/">Team Dashboard</a>
+    </div>
+  </div>
+  <a href="/export/ical/{{ employee.id }}" class="btn btn-outline-success btn-sm">
+    <i class="bi bi-calendar-event me-1"></i>Download iCal
+  </a>
+</div>
+
+<!-- Incoming trades alert -->
+{% if incoming_trades %}
+<div class="alert alert-info mb-3">
+  <strong>{{ incoming_trades|length }} trade request(s) waiting for your response:</strong>
+  {% for t in incoming_trades %}
+  <div class="mt-2 p-2 bg-white rounded border small">
+    <strong>{{ t.req_emp_name }}</strong> wants to swap their
+    <strong>{{ t.req_shift }} on {{ t.req_date }}</strong>
+    for your <strong>{{ t.my_shift }} on {{ t.my_date }}</strong>
+    <div class="mt-1 d-flex gap-2">
+      <form method="POST" action="/trades/{{ t.trade_id }}/accept" class="mb-0">
+        <input type="hidden" name="employee_id" value="{{ employee.id }}">
+        <button type="submit" class="btn btn-success btn-sm">Accept</button>
+      </form>
+      <form method="POST" action="/trades/{{ t.trade_id }}/decline" class="mb-0">
+        <input type="hidden" name="employee_id" value="{{ employee.id }}">
+        <button type="submit" class="btn btn-outline-danger btn-sm">Decline</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- ── Calendar ──────────────────────────────────────────────── -->
+<div class="card mb-3">
+  <div class="card-header py-2 d-flex justify-content-between align-items-center">
+    <span class="fw-semibold small"><i class="bi bi-calendar3 me-2 text-secondary"></i>My Schedule</span>
+    <div class="d-flex gap-2 align-items-center" style="font-size:.75rem; color:#6b7280;">
+      <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#185FA5;"></span> Normal
+      <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#BA7517;"></span> Early AM
+      <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#534AB7;"></span> Night
+      <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#888780;"></span> PTO
+    </div>
+  </div>
+  <div class="card-body p-2">
+    <div id="empCal"></div>
+  </div>
+</div>
+
+<!-- ── Bottom row ────────────────────────────────────────────── -->
+<div class="row g-3">
+
+  <!-- PTO -->
+  <div class="col-md-4">
+    <div class="card p-3 h-100">
+      <h6 class="fw-semibold mb-1"><i class="bi bi-calendar-minus-fill me-2 text-secondary"></i>Request Time Off</h6>
+      <p class="text-muted small mb-2">Already approved by your manager? Record the dates here.</p>
+      <form method="POST" action="/portal/pto">
+        <input type="hidden" name="employee_id" value="{{ employee.id }}">
+        <div class="row g-1 mb-2">
+          <div class="col">
+            <input type="date" name="start_date" class="form-control form-control-sm" placeholder="Start" required>
+          </div>
+          <div class="col">
+            <input type="date" name="end_date"   class="form-control form-control-sm" placeholder="End"   required>
+          </div>
+        </div>
+        <input type="text" name="notes" class="form-control form-control-sm mb-2" placeholder="Notes (optional)">
+        <button type="submit" class="btn btn-primary btn-sm w-100">Submit Time Off</button>
+      </form>
+      {% if my_pto %}
+      <div class="mt-2 border-top pt-2">
+        {% for pto in my_pto[:5] %}
+        <div class="d-flex justify-content-between small py-1 border-bottom">
+          <span>{{ pto.start_date }}{% if pto.end_date != pto.start_date %} – {{ pto.end_date }}{% endif %}</span>
+          <span class="badge badge-{{ pto.status }}">{{ pto.status }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- On-Call -->
+  <div class="col-md-4">
+    <div class="card p-3 h-100">
+      <h6 class="fw-semibold mb-1"><i class="bi bi-telephone-fill me-2 text-secondary"></i>On-Call Availability</h6>
+      {% if oncall_avail %}
+      <p class="text-muted small mb-2">Are you available for on-call duty?</p>
+      {% for week in oncall_avail %}
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <span class="small">{{ week.week_label }}</span>
+        <div class="btn-group btn-group-sm">
+          <form method="POST" action="/portal/oncall" class="mb-0">
+            <input type="hidden" name="employee_id" value="{{ employee.id }}">
+            <input type="hidden" name="week_start"  value="{{ week.week_start }}">
+            <input type="hidden" name="available"   value="Y">
+            <button class="btn {% if week.available == 'Y' %}btn-success{% else %}btn-outline-success{% endif %}" style="font-size:.75rem; padding:.2rem .5rem;">Yes</button>
+          </form>
+          <form method="POST" action="/portal/oncall" class="mb-0 ms-1">
+            <input type="hidden" name="employee_id" value="{{ employee.id }}">
+            <input type="hidden" name="week_start"  value="{{ week.week_start }}">
+            <input type="hidden" name="available"   value="N">
+            <button class="btn {% if week.available == 'N' %}btn-danger{% else %}btn-outline-danger{% endif %}" style="font-size:.75rem; padding:.2rem .5rem;">No</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+      {% else %}
+      <p class="text-muted small">You are not in the on-call pool.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Volunteer as Backup -->
+  <div class="col-md-4">
+    <div class="card p-3 h-100">
+      <h6 class="fw-semibold mb-1"><i class="bi bi-person-plus-fill me-2 text-secondary"></i>Volunteer as Backup</h6>
+      <p class="text-muted small mb-2">Raise your hand for shifts you could cover. Manager confirms.</p>
+      {% if my_backups %}
+      <div class="mb-2">
+        {% for b in my_backups[:3] %}
+        <span class="badge badge-{{ b.status }} me-1">{{ b.date }} {{ b.shift_name }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if backup_candidates %}
+      <div style="max-height:200px; overflow-y:auto;">
+        {% for c in backup_candidates %}
+        <div class="d-flex justify-content-between align-items-center border-bottom py-1">
+          <div>
+            <span class="shift-pill shift-{{ c.shift_type }}" style="font-size:.7rem; padding:.1rem .35rem;">{{ c.shift_name }}</span>
+            <span class="small text-muted ms-1">{{ c.date }}</span>
+            <div style="font-size:.7rem; color:#6b7280;">{{ c.start_time }}–{{ c.end_time }}</div>
+          </div>
+          <form method="POST" action="/backups/volunteer">
+            <input type="hidden" name="employee_id" value="{{ employee.id }}">
+            <input type="hidden" name="schedule_id" value="{{ c.schedule_id }}">
+            <button type="submit" class="btn btn-outline-primary btn-sm" style="font-size:.72rem; padding:.15rem .45rem;">Volunteer</button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="text-muted small fst-italic">No open shifts in the next 14 days.</div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const cal = new FullCalendar.Calendar(document.getElementById('empCal'), {
+    initialView: 'dayGridMonth',
+    headerToolbar: {
+      left:   'prev,next today',
+      center: 'title',
+      right:  'dayGridMonth,timeGridWeek'
+    },
+    height: 520,
+    events: '/api/employee/events?employee_id={{ employee.id }}',
+    eventClick: function(info) {
+      const p = info.event.extendedProps;
+      const msg = `${info.event.title}\n${info.event.startStr.replace('T',' ').slice(0,16)} → ${(info.event.endStr||'').replace('T',' ').slice(0,16)}`;
+      alert(msg);
+    },
+    eventDidMount: function(info) {
+      info.el.title = info.event.title;
+    },
+  });
+  cal.render();
+});
+</script>
+{% endblock %}

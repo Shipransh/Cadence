@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{% block title %}Help & Guide — Shift Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1><i class="bi bi-question-circle-fill me-2 text-secondary"></i>Help & Guide</h1>
+  <p class="text-muted">Quick reference for all features. Use the sections below to find what you need.</p>
+</div>
+
+<div class="accordion" id="helpAccordion">
+
+  <!-- Getting Started -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#collapseSetup">
+        <i class="bi bi-play-circle-fill me-2 text-primary"></i>Getting Started / Setup
+      </button>
+    </h2>
+    <div id="collapseSetup" class="accordion-collapse collapse show" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <ol>
+          <li><strong>Run the app</strong> — Double-click <code>ShiftScheduler.exe</code> (Windows) or run <code>python3.9 run.py</code>. Your browser opens automatically to <code>http://localhost:5001</code>.</li>
+          <li><strong>Setup wizard</strong> — On first launch you see a 5-step wizard. Enter your team name, upload your HR roster (Excel/CSV), map the columns, and confirm. This imports all employees and sets the app ready.</li>
+          <li><strong>Add shift templates</strong> — Go to <em>Setup → Shift Templates</em>. Create one template per shift type (e.g., Morning 06:00–14:00, Afternoon 14:00–22:00). Set required skills and minimum headcount.</li>
+          <li><strong>Add skills</strong> — Go to <em>People → Skills</em> and define all certifications or qualifications. Then tag each employee on their detail page.</li>
+          <li><strong>Add holidays</strong> — Go to <em>Setup → Holidays</em>. Set a coverage multiplier (e.g., 1.5 = need 50% more staff).</li>
+          <li><strong>Re-run setup anytime</strong> — Go to <em>People → Employees → Import Employees</em> to sync a new roster file. Previous column mapping is pre-filled.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- Weekly Workflow -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseWeekly">
+        <i class="bi bi-calendar-week-fill me-2 text-success"></i>Weekly Scheduling Workflow
+      </button>
+    </h2>
+    <div id="collapseWeekly" class="accordion-collapse collapse" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <ol>
+          <li><strong>Monday</strong> — Check the Manager Dashboard for pending trade approvals and PTO requests. Approve or act on them before generating next week's schedule.</li>
+          <li><strong>Wednesday</strong> — Go to <em>Schedule</em> → click <em>Generate Schedule</em>. Pick the week starting date and click Generate. Review the preview — red gaps mean understaffed slots.</li>
+          <li><strong>Publish</strong> — Click <em>Approve &amp; Publish</em> once happy. Employees can now see the schedule on the Team Dashboard and in the portal.</li>
+          <li><strong>Export</strong> — Go to <em>Export</em> → download the weekly PPTX deck (team grid, individual schedules, PTO/on-call, health alerts). Share with your team.</li>
+          <li><strong>Friday</strong> — Go to <em>On-Call</em> → assign primary and secondary for next week.</li>
+        </ol>
+        <p class="mt-2 mb-0"><strong>Drag-drop editing:</strong> On the Schedule calendar view, drag any shift block to a different employee or day. The app validates constraints (skills, fatigue, OT) before saving. A warning lets you override; a hard error reverts the move.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Team Dashboard -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDash">
+        <i class="bi bi-display me-2 text-info"></i>Team Dashboard (Public View)
+      </button>
+    </h2>
+    <div id="collapseDash" class="accordion-collapse collapse" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <p>The Team Dashboard at <code>/</code> is visible to everyone — no login needed. It shows:</p>
+        <ul>
+          <li><strong>Today tab</strong> — One card per shift showing who is assigned and who the confirmed backup is. Understaffed shifts show a red badge.</li>
+          <li><strong>This Week tab</strong> — A grid with rows for each shift and columns for Mon–Sun. Green italics = assigned backup.</li>
+          <li>Use the week nav arrows to look ahead or behind.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Employee Portal -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapsePortal">
+        <i class="bi bi-person-circle me-2 text-warning"></i>Employee Portal
+      </button>
+    </h2>
+    <div id="collapsePortal" class="accordion-collapse collapse" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <p>Employees go to <code>/portal</code>, select their name, and can:</p>
+        <ul>
+          <li><strong>My Shifts</strong> — See upcoming 4 weeks of their own schedule.</li>
+          <li><strong>Time Off</strong> — Submit pre-approved PTO dates. This records the absence in the system; manager doesn't need to re-approve.</li>
+          <li><strong>Volunteer as Backup</strong> — Browse upcoming shifts (next 14 days) that don't overlap with their own shifts and raise their hand. Manager confirms on the Backups page.</li>
+          <li><strong>Trade Shifts</strong> — Accept or decline incoming trade requests from colleagues.</li>
+          <li><strong>On-Call Availability</strong> — Toggle available/unavailable for each of the next 4 weeks (only shown if in the on-call pool).</li>
+          <li><strong>Download iCal</strong> — Get a .ics file to import into Google Calendar, Outlook, or Apple Calendar.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backups -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseBackups">
+        <i class="bi bi-person-plus-fill me-2 text-danger"></i>Backup System
+      </button>
+    </h2>
+    <div id="collapseBackups" class="accordion-collapse collapse" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <p>Backups are employees who can step in if the primary person is unavailable.</p>
+        <ul>
+          <li><strong>Employee volunteers</strong> — In the portal, an employee clicks "Volunteer" on any future shift they could cover. Status becomes <em>Volunteered</em>.</li>
+          <li><strong>Manager assigns</strong> — Go to <em>Manager → Backups</em>. The manager reviews volunteers and clicks "Assign" to confirm, or "Decline" to reject. The manager can also directly assign a backup without a volunteer request.</li>
+          <li><strong>Assigned backups</strong> appear on the Team Dashboard next to the primary employee for that shift.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Trades -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseTrades">
+        <i class="bi bi-arrow-left-right me-2"></i>Shift Trades
+      </button>
+    </h2>
+    <div id="collapseTrades" class="accordion-collapse collapse" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <p>A trade is a shift swap between two employees that requires three approvals:</p>
+        <ol>
+          <li><strong>Employee A initiates</strong> — In the portal or on the Trades page, selects their shift and a colleague's shift to swap with. The app automatically checks that both employees have the required skills for each other's shifts.</li>
+          <li><strong>Employee B accepts or declines</strong> — Employee B sees the request in their portal. If they accept, it moves to manager review.</li>
+          <li><strong>Manager approves or rejects</strong> — Shown in the Trades page under "Pending Approval". On approval, the schedule is updated atomically (crash-safe). Both employees' iCal files are marked stale.</li>
+        </ol>
+        <p class="mb-0"><strong>Warnings:</strong> Trades with OT risk or clopening violations show a warning but can still be approved — your decision is recorded.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- On-Call -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOncall">
+        <i class="bi bi-telephone-fill me-2 text-success"></i>On-Call Management
+      </button>
+    </h2>
+    <div id="collapseOncall" class="accordion-collapse collapse" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <ul>
+          <li><strong>Pool</strong> — Add employees to the on-call rotation pool. The queue order determines priority.</li>
+          <li><strong>Availability toggles</strong> — On each queue member's row, the next 4 weeks are shown as ✓/✗ buttons. Click to toggle their availability for that week. Employees can also set their own availability in the portal.</li>
+          <li><strong>Assign</strong> — Click "Assign" for a week to auto-assign Primary and Secondary from the top available queue members. Primary moves to the bottom of the queue; Secondary moves halfway back.</li>
+          <li><strong>Reorder</strong> — Use the ↑ / ↓ buttons to manually adjust queue priority.</li>
+          <li><strong>4-week preview</strong> — Shows upcoming on-call assignments. Expand to 8 weeks via the "Show 8 weeks" link.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Availability Windows -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseAvail">
+        <i class="bi bi-calendar-check-fill me-2"></i>Availability Windows
+      </button>
+    </h2>
+    <div id="collapseAvail" class="accordion-collapse collapse" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <p>Availability windows restrict when an employee can be scheduled. The scheduler respects these as soft constraints (it won't assign someone outside their window).</p>
+        <ul>
+          <li>Go to <em>People → Availability</em> to add windows per employee per day of the week.</li>
+          <li>Example: an employee who can only work after 10:00 on Mondays — set a Monday window of 10:00–23:59.</li>
+          <li>Windows can have an effective date range (e.g., summer schedule vs. winter).</li>
+          <li>PTO blocks override availability — PTO is always a hard block regardless of availability windows.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reports -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseReports">
+        <i class="bi bi-bar-chart-fill me-2 text-info"></i>Reports
+      </button>
+    </h2>
+    <div id="collapseReports" class="accordion-collapse collapse" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <ul>
+          <li><strong>Equity Report</strong> (<code>/reports/equity</code>) — Shows each employee's weighted shift burden vs. the team average over the last 13 weeks. Score &lt; 1.0 = under-assigned; &gt; 1.0 = over-assigned. The scheduler uses this to balance future assignments.</li>
+          <li><strong>Fatigue Report</strong> (<code>/reports/fatigue</code>) — Flags rest violations per employee: minimum rest gap between shifts (hard error), clopenings (warning), consecutive days, and consecutive nights. Check this before publishing a schedule.</li>
+          <li><strong>Health Check</strong> (<code>/reports/health</code>) — A six-item checklist: coverage gaps, fatigue errors, fatigue warnings, pending trades, pending PTO, and OT risk. All green = safe to share the schedule.</li>
+          <li><strong>What-If Simulator</strong> — On the Schedule page, mark employees as absent and see what coverage gaps would open up. Useful for sick-day planning. Does not write any changes.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- PTO -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapsePTO">
+        <i class="bi bi-calendar-minus-fill me-2"></i>PTO Management
+      </button>
+    </h2>
+    <div id="collapsePTO" class="accordion-collapse collapse" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <p>PTO in this app is a record-keeping tool — approvals happen in your HR system first.</p>
+        <ul>
+          <li><strong>Manager adds PTO</strong> — Go to <em>People → PTO</em> → Add PTO. Select employee and dates. Status starts as "pending" (manager can approve immediately).</li>
+          <li><strong>Employee submits</strong> — Employees can submit pre-approved PTO via the portal. The note field lets them reference the HR approval.</li>
+          <li><strong>Approve/Deny</strong> — Manager reviews pending requests and clicks Approve or Deny. Approved PTO blocks the employee from being scheduled on those dates and marks their iCal stale.</li>
+          <li><strong>Delete</strong> — Old approved or denied records can be deleted to keep the list clean.</li>
+          <li><strong>Import</strong> — Bulk-import a CSV/Excel file with columns <code>employee_id</code>, <code>start_date</code>, <code>end_date</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exports -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseExports">
+        <i class="bi bi-download me-2"></i>Exports
+      </button>
+    </h2>
+    <div id="collapseExports" class="accordion-collapse collapse" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <table class="table table-sm">
+          <thead><tr><th>Format</th><th>What's included</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>Daily PPTX</strong></td>
+              <td>Title slide + today's roster (all shifts, assigned employees, backup names) + appendix definitions.</td>
+            </tr>
+            <tr>
+              <td><strong>Weekly PPTX</strong></td>
+              <td>7 slides: title, team grid, individual schedules, PTO &amp; on-call, health alerts, next-week preview, coverage heatmap + appendix.</td>
+            </tr>
+            <tr>
+              <td><strong>Monthly PPTX</strong></td>
+              <td>Title + summary stats (total shifts, PTO, trades, on-call) + per-employee stats (up to 20 employees) + 4-5 weekly grid slides + appendix definitions.</td>
+            </tr>
+            <tr>
+              <td><strong>iCal (.ics)</strong></td>
+              <td>Per-employee calendar file covering next 4 weeks. Imports into Google Calendar, Outlook, or Apple Calendar. Regenerate after any schedule change.</td>
+            </tr>
+            <tr>
+              <td><strong>Trade History CSV</strong></td>
+              <td>All trade requests with status, employee names, dates, and manager notes.</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="mb-0">All files are saved to the <code>../exports/</code> folder alongside your app, synced via Box Drive.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Packaging / Exe -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseExe">
+        <i class="bi bi-windows me-2"></i>Windows .exe &amp; Box Drive
+      </button>
+    </h2>
+    <div id="collapseExe" class="accordion-collapse collapse" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <p><strong>Folder layout in Box Drive:</strong></p>
+        <pre class="bg-light p-2 rounded small">Team_Folder\          ← Box Drive root
+├── ShiftScheduler\   ← app folder (this exe)
+│   └── ShiftScheduler.exe
+├── data\
+│   └── scheduler.xlsx   ← your data (Box syncs this)
+└── exports\             ← PPTX and iCal files</pre>
+        <ul>
+          <li>Each person double-clicks <code>ShiftScheduler.exe</code> on their own machine. The browser opens automatically.</li>
+          <li>All instances read from and write to the shared <code>../data/scheduler.xlsx</code> via Box Drive sync. Update one at a time to avoid conflicts.</li>
+          <li>To rebuild the exe after code changes: run <code>build.bat</code> from the app folder. Requires Python + pip on the build machine.</li>
+        </ul>
+        <p><strong>Backup your data:</strong></p>
+        <pre class="bg-light p-2 rounded small">copy ..\data\scheduler.xlsx ..\data\scheduler_backup_YYYYMMDD.xlsx</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Troubleshooting -->
+  <div class="accordion-item">
+    <h2 class="accordion-header">
+      <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseTrouble">
+        <i class="bi bi-wrench-adjustable me-2"></i>Troubleshooting
+      </button>
+    </h2>
+    <div id="collapseTrouble" class="accordion-collapse collapse" data-bs-parent="#helpAccordion">
+      <div class="accordion-body small">
+        <table class="table table-sm">
+          <tbody>
+            <tr><td>App won't start</td><td>Check terminal for errors. Ensure <code>requirements.txt</code> packages are installed: <code>python3.9 -m pip install -r requirements.txt</code></td></tr>
+            <tr><td>Port 5001 in use</td><td>On Mac/Linux: <code>lsof -ti:5001 | xargs kill -9</code></td></tr>
+            <tr><td>Setup wizard keeps reappearing</td><td>Go to <code>/config</code> and verify <code>setup_complete</code> is <code>TRUE</code>.</td></tr>
+            <tr><td>Schedule generates 0 slots</td><td>No active shift templates — add templates at <code>/shift-templates</code>.</td></tr>
+            <tr><td>PPTX download fails</td><td>Run <code>pip install python-pptx</code>.</td></tr>
+            <tr><td>iCal is empty</td><td>No published schedules for that employee in the date range.</td></tr>
+            <tr><td>Employee missing from schedule</td><td>Check <code>active=TRUE</code> on their detail page.</td></tr>
+            <tr><td>Crash recovery</td><td>On next startup, <code>recovery.py</code> automatically replays any incomplete write transactions. No manual action needed.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

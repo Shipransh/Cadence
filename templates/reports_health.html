@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Health Check — Shift Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <h1><i class="bi bi-clipboard-check me-2 text-secondary"></i>Schedule Health Check — {{ week_label }}</h1>
+  <a href="/schedule?week={{ week_start }}" class="btn btn-outline-secondary btn-sm">← Schedule</a>
+</div>
+
+<div class="row g-3 mb-3">
+  {% for item in checklist %}
+  <div class="col-md-6 col-lg-4">
+    <div class="card p-3 d-flex flex-row align-items-center gap-3">
+      <div class="fs-3">{% if item.ok %}<i class="bi bi-check-circle-fill text-success"></i>{% else %}<i class="bi bi-x-circle-fill text-danger"></i>{% endif %}</div>
+      <div>
+        <div class="fw-semibold">{{ item.label }}</div>
+        <div class="text-muted small">{{ item.detail }}</div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if error_flags %}
+<div class="card mb-3 border-danger">
+  <div class="card-header bg-danger text-white fw-semibold">Hard Violations ({{ error_flags|length }})</div>
+  <ul class="list-group list-group-flush">
+    {% for f in error_flags %}
+    <li class="list-group-item py-2 small">
+      <span class="badge bg-danger me-2">{{ f.rule }}</span>
+      <strong>{{ f.emp_name }}</strong>: {{ f.detail }}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if warning_flags %}
+<div class="card mb-3 border-warning">
+  <div class="card-header bg-warning fw-semibold">Warnings ({{ warning_flags|length }})</div>
+  <ul class="list-group list-group-flush">
+    {% for f in warning_flags[:20] %}
+    <li class="list-group-item py-2 small">
+      <span class="badge bg-warning text-dark me-2">{{ f.rule }}</span>
+      <strong>{{ f.emp_name }}</strong>: {{ f.detail }}
+    </li>
+    {% endfor %}
+    {% if warning_flags|length > 20 %}
+    <li class="list-group-item text-muted small py-2">…and {{ warning_flags|length - 20 }} more warnings</li>
+    {% endif %}
+  </ul>
+</div>
+{% endif %}
+
+{% if ot_risks %}
+<div class="card mb-3">
+  <div class="card-header fw-semibold">OT Risks</div>
+  <ul class="list-group list-group-flush">
+    {% for r in ot_risks %}
+    <li class="list-group-item py-2 small d-flex justify-content-between">
+      <span>{{ r.name }}</span>
+      <span class="{% if r.pct >= 100 %}text-danger fw-bold{% else %}text-warning fw-semibold{% endif %}">
+        {{ r.hours }}h ({{ r.pct }}% of threshold)
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="d-flex gap-2 mt-2">
+  <a href="/export/pptx?week={{ week_start }}" class="btn btn-warning">
+    <i class="bi bi-file-earmark-ppt me-1"></i>Export PPTX
+  </a>
+  <a href="/reports/fatigue?week={{ week_start }}" class="btn btn-outline-secondary">
+    <i class="bi bi-battery-half me-1"></i>Full Fatigue Report
+  </a>
+</div>
+{% endblock %}

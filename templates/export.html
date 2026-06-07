@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Export — Shift Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <h1><i class="bi bi-download me-2 text-secondary"></i>Export</h1>
+  <div class="d-flex align-items-center gap-2">
+    <a href="/export?week={{ prev_week }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-chevron-left"></i></a>
+    <span class="fw-semibold">Week of {{ week_label }}</span>
+    <a href="/export?week={{ next_week }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-chevron-right"></i></a>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-md-6">
+    <div class="card p-3 h-100">
+      <h5 class="fw-semibold mb-1"><i class="bi bi-file-earmark-ppt-fill me-2 text-warning"></i>PowerPoint Decks</h5>
+      <p class="text-muted small mb-3">Schedule presentations with appendix definitions. All formats download instantly.</p>
+
+      <div class="mb-3">
+        <div class="small fw-semibold text-muted mb-1 text-uppercase" style="font-size:.7rem;letter-spacing:.05em;">Weekly</div>
+        <a href="/export/pptx?week={{ week_start }}" class="btn btn-warning btn-sm">
+          <i class="bi bi-download me-1"></i>{{ week_label }}
+        </a>
+      </div>
+
+      <div class="mb-3">
+        <div class="small fw-semibold text-muted mb-1 text-uppercase" style="font-size:.7rem;letter-spacing:.05em;">Daily</div>
+        <div class="d-flex gap-2 align-items-center">
+          <input type="date" id="dailyDate" class="form-control form-control-sm" style="max-width:160px;"
+            value="{{ today }}">
+          <button class="btn btn-outline-warning btn-sm" onclick="exportDaily()">
+            <i class="bi bi-download me-1"></i>Daily
+          </button>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <div class="small fw-semibold text-muted mb-1 text-uppercase" style="font-size:.7rem;letter-spacing:.05em;">Monthly Bundle</div>
+        <div class="d-flex gap-2 align-items-center">
+          <input type="month" id="monthPicker" class="form-control form-control-sm" style="max-width:160px;"
+            value="{{ today[:7] }}">
+          <button class="btn btn-outline-warning btn-sm" onclick="exportMonthly()">
+            <i class="bi bi-download me-1"></i>Monthly
+          </button>
+        </div>
+      </div>
+
+      {% if prev_pptx %}
+      <div class="mt-2 border-top pt-2">
+        <div class="text-muted small mb-1">Recent exports:</div>
+        <ul class="list-unstyled mb-0">
+          {% for fn in prev_pptx %}
+          <li class="small"><a href="/exports/{{ fn }}">{{ fn }}</a></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card p-3 h-100">
+      <h5 class="fw-semibold mb-1"><i class="bi bi-calendar-event-fill me-2 text-success"></i>iCal Schedules</h5>
+      <p class="text-muted small mb-3">Per-employee .ics files covering the next 4 weeks. Employees can import into Google Calendar, Outlook, or Apple Calendar.</p>
+      <div class="d-flex gap-2 mb-3">
+        <form method="POST" action="/export/ical/bulk">
+          <button type="submit" class="btn btn-success">
+            <i class="bi bi-cloud-download me-1"></i>Export All ({{ employees|length }} active)
+          </button>
+        </form>
+      </div>
+      {% if stale_employees %}
+      <div class="alert alert-warning py-2 small mb-2">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        {{ stale_employees|length }} employee(s) have stale iCal (schedule changed since last export):
+        <ul class="mb-0 mt-1">
+          {% for e in stale_employees[:5] %}
+          <li>{{ e.name }} — <a href="/export/ical/{{ e.id }}">Regenerate</a></li>
+          {% endfor %}
+          {% if stale_employees|length > 5 %}<li class="text-muted">…and {{ stale_employees|length - 5 }} more</li>{% endif %}
+        </ul>
+      </div>
+      {% endif %}
+      <div class="table-responsive" style="max-height:300px;overflow-y:auto">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Employee</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {% for emp in employees %}
+            <tr>
+              <td>{{ emp.name }}</td>
+              <td>
+                {% if emp.ical_stale == 'TRUE' %}
+                <span class="badge badge-pending">Stale</span>
+                {% else %}
+                <span class="badge badge-active">Current</span>
+                {% endif %}
+              </td>
+              <td><a href="/export/ical/{{ emp.id }}" class="btn btn-outline-secondary btn-action">
+                <i class="bi bi-download"></i>
+              </a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12">
+    <div class="card p-3">
+      <h5 class="fw-semibold mb-1"><i class="bi bi-table me-2 text-info"></i>Data Exports</h5>
+      <div class="d-flex gap-2 mt-2">
+        <a href="/export/trades/csv" class="btn btn-outline-info btn-sm">
+          <i class="bi bi-download me-1"></i>Trade History CSV
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function exportDaily() {
+  const d = document.getElementById('dailyDate').value;
+  if (d) window.location.href = '/export/pptx/daily?date=' + d;
+}
+function exportMonthly() {
+  const m = document.getElementById('monthPicker').value;
+  if (m) {
+    const [y, mo] = m.split('-');
+    window.location.href = `/export/pptx/monthly?year=${y}&month=${parseInt(mo)}`;
+  }
+}
+</script>
+{% endblock %}

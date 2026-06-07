@@ -1,0 +1,625 @@
+{% extends "base.html" %}
+{% block title %}Business Planning — Shift Scheduler{% endblock %}
+
+{% block content %}
+<style>
+  /* ── planning-specific styles ─────────────────────────────────────── */
+  .kpi-card { border-radius: .6rem; padding: 1.1rem 1.25rem; border: 1px solid #e5e7eb; background: #fff; }
+  .kpi-card .kpi-value { font-size: 2rem; font-weight: 800; line-height: 1; }
+  .kpi-card .kpi-label { font-size: .74rem; color: #6b7280; margin-top: .2rem; text-transform: uppercase; letter-spacing: .04em; }
+
+  .risk-badge { display: inline-block; font-size: .7rem; font-weight: 700; padding: .18rem .55rem; border-radius: 999px; }
+  .risk-critical { background: #fee2e2; color: #991b1b; }
+  .risk-high     { background: #fef3c7; color: #92400e; }
+  .risk-medium   { background: #dbeafe; color: #1e40af; }
+  .risk-low      { background: #d1fae5; color: #065f46; }
+  .risk-na       { background: #f3f4f6; color: #6b7280; }
+
+  .cov-cell { border-radius: 4px; padding: .22rem .45rem; font-size: .7rem; font-weight: 600; text-align: center; }
+  .cov-ok    { background: #d1fae5; color: #065f46; }
+  .cov-low   { background: #fef3c7; color: #92400e; }
+  .cov-empty { background: #fee2e2; color: #991b1b; }
+  .cov-none  { background: #f3f4f6; color: #9ca3af; }
+
+  .shift-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .dot-early-morning { background: #f59e0b; }
+  .dot-normal        { background: #3b82f6; }
+  .dot-night         { background: #8b5cf6; }
+  .dot-overnight     { background: #ef4444; }
+
+  .rec-card { border-left: 4px solid; border-radius: .4rem; padding: .85rem 1rem; background: #fff; margin-bottom: .6rem; }
+  .rec-critical { border-color: #dc2626; }
+  .rec-high     { border-color: #f59e0b; }
+  .rec-medium   { border-color: #3b82f6; }
+
+  .slider-row { display: flex; align-items: center; gap: .8rem; }
+  .slider-row input[type=range] { flex: 1; }
+  .slider-val { min-width: 3.5rem; text-align: right; font-weight: 700; font-size: .9rem; }
+
+  .plan-table th { font-size: .73rem; color: #6b7280; text-transform: uppercase; letter-spacing: .04em; padding: .5rem .75rem; }
+  .plan-table td { font-size: .82rem; vertical-align: middle; padding: .45rem .75rem; }
+
+  .hol-bar { height: 6px; border-radius: 3px; background: #e5e7eb; overflow: hidden; }
+  .hol-bar-fill { height: 100%; border-radius: 3px; }
+  .hol-high   .hol-bar-fill { background: #dc2626; }
+  .hol-medium .hol-bar-fill { background: #f59e0b; }
+  .hol-low    .hol-bar-fill { background: #10b981; }
+
+  .tab-btn { border: none; background: transparent; padding: .5rem 1rem; font-size: .85rem; font-weight: 600; color: #6b7280; border-bottom: 2px solid transparent; cursor: pointer; }
+  .tab-btn.active { color: #1f2937; border-bottom-color: #1f2937; }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .skill-bar { height: 8px; border-radius: 4px; background: #e5e7eb; overflow: hidden; margin-top: .25rem; }
+  .skill-bar-fill { height: 100%; border-radius: 4px; }
+</style>
+
+<!-- Page header -->
+<div class="page-header d-flex justify-content-between align-items-start mb-2">
+  <div>
+    <h1><i class="bi bi-graph-up me-2 text-secondary"></i>Business Planning</h1>
+    <p class="text-muted small mb-0">Headcount optimisation · Coverage analysis · Skills gap · Holiday impact</p>
+  </div>
+  <a href="/manager" class="btn btn-outline-secondary btn-sm">← Dashboard</a>
+</div>
+
+<!-- ── KPI Strip ─────────────────────────────────────────────────────────── -->
+<div class="row g-3 mb-3">
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-value {% if plan.gap > 0 %}text-danger{% elif plan.surplus > 0 %}text-success{% else %}text-dark{% endif %}">
+        {{ plan.current_headcount }}
+      </div>
+      <div class="kpi-label">Active Staff</div>
+      {% if plan.gap > 0 %}
+        <div class="text-danger small mt-1">↓ {{ plan.gap }} below recommended</div>
+      {% elif plan.surplus > 0 %}
+        <div class="text-success small mt-1">↑ {{ plan.surplus }} above minimum</div>
+      {% else %}
+        <div class="text-success small mt-1">On target</div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-value">{{ plan.total_recommended }}</div>
+      <div class="kpi-label">Recommended Headcount</div>
+      <div class="text-muted small mt-1">{{ plan.attrition_pct|int }}% attrition + {{ plan.pto_pct|int }}% PTO</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-value {% if skills.overall_risk == 'critical' %}text-danger{% elif skills.overall_risk == 'high' %}text-warning{% else %}text-success{% endif %}">
+        {{ skills.critical + skills.high }}
+      </div>
+      <div class="kpi-label">Skills at Risk</div>
+      <div class="text-muted small mt-1">{{ skills.critical }} critical · {{ skills.high }} high</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card">
+      <div class="kpi-value {% if holidays.high_risk > 0 %}text-danger{% elif holidays.medium_risk > 0 %}text-warning{% else %}text-success{% endif %}">
+        {{ holidays.total }}
+      </div>
+      <div class="kpi-label">Upcoming Holidays</div>
+      <div class="text-muted small mt-1">{{ holidays.high_risk }} high-risk · {{ holidays.medium_risk }} medium</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Tab navigation ─────────────────────────────────────────────────────── -->
+<div class="card mb-3 p-0">
+  <div class="border-bottom px-3 pt-2 d-flex gap-1" id="planTabs">
+    <button class="tab-btn active" data-tab="tab-headcount">Headcount Planner</button>
+    <button class="tab-btn" data-tab="tab-coverage">Coverage Matrix</button>
+    <button class="tab-btn" data-tab="tab-skills">Skills Risk</button>
+    <button class="tab-btn" data-tab="tab-holidays">Holiday Impact</button>
+    <button class="tab-btn" data-tab="tab-recs">
+      Recommendations
+      {% if recs|length > 0 %}
+        <span class="badge bg-danger ms-1" style="font-size:.65rem">{{ recs|length }}</span>
+      {% endif %}
+    </button>
+  </div>
+
+  <div class="p-3">
+
+    <!-- ══ TAB 1: Headcount Planner ════════════════════════════════════════ -->
+    <div class="tab-pane active" id="tab-headcount">
+      <div class="row g-3">
+        <!-- Sliders -->
+        <div class="col-lg-4">
+          <div class="card p-3" style="background:#f9fafb;">
+            <h6 class="fw-bold mb-3"><i class="bi bi-sliders me-1"></i>Planning Parameters</h6>
+
+            <label class="form-label small fw-semibold mb-1">Attrition / Absenteeism Rate</label>
+            <div class="slider-row mb-1">
+              <input type="range" id="sl-attrition" min="0" max="40" step="1" value="{{ attrition|int }}" class="form-range">
+              <span class="slider-val" id="lbl-attrition">{{ attrition|int }}%</span>
+            </div>
+            <p class="text-muted" style="font-size:.72rem;">Unexpected absences, sick days, natural attrition</p>
+
+            <label class="form-label small fw-semibold mb-1">PTO / Leave Rate</label>
+            <div class="slider-row mb-1">
+              <input type="range" id="sl-pto" min="0" max="30" step="1" value="{{ pto|int }}" class="form-range">
+              <span class="slider-val" id="lbl-pto">{{ pto|int }}%</span>
+            </div>
+            <p class="text-muted" style="font-size:.72rem;">Planned leave, holidays, PTO</p>
+
+            <label class="form-label small fw-semibold mb-1">Coverage Target</label>
+            <div class="slider-row mb-1">
+              <input type="range" id="sl-coverage" min="80" max="150" step="5" value="{{ coverage|int }}" class="form-range">
+              <span class="slider-val" id="lbl-coverage">{{ coverage|int }}%</span>
+            </div>
+            <p class="text-muted" style="font-size:.72rem;">100% = exactly meet minimum headcount per slot</p>
+
+            <label class="form-label small fw-semibold mb-1">Work Days / Employee / Week</label>
+            <div class="slider-row mb-1">
+              <input type="range" id="sl-workdays" min="3" max="7" step="0.5" value="{{ work_days }}" class="form-range">
+              <span class="slider-val" id="lbl-workdays">{{ work_days }}</span>
+            </div>
+
+            <div class="mt-3 p-2 border rounded" style="background:#fff;">
+              <div class="small text-muted mb-1">Absence multiplier</div>
+              <div id="lbl-mult" class="fw-bold fs-5">{{ plan.absence_multiplier }}×</div>
+              <div class="small text-muted">= 1 / (1 – attrition – PTO)</div>
+            </div>
+            <a href="/planning?attrition={{ attrition|int }}&pto={{ pto|int }}&coverage={{ coverage|int }}&work_days={{ work_days }}"
+               id="btn-apply" class="btn btn-dark btn-sm w-100 mt-3">
+              <i class="bi bi-arrow-clockwise me-1"></i>Recalculate
+            </a>
+          </div>
+        </div>
+
+        <!-- Results table -->
+        <div class="col-lg-8">
+          <div id="headcount-results">
+            <!-- Summary row -->
+            <div class="row g-2 mb-3">
+              <div class="col-4">
+                <div class="p-2 rounded border text-center" style="background:#fff">
+                  <div class="fw-bold fs-4" id="res-current">{{ plan.current_headcount }}</div>
+                  <div class="small text-muted">Current</div>
+                </div>
+              </div>
+              <div class="col-4">
+                <div class="p-2 rounded border text-center" style="background:#fff">
+                  <div class="fw-bold fs-4" id="res-recommended">{{ plan.total_recommended }}</div>
+                  <div class="small text-muted">Recommended</div>
+                </div>
+              </div>
+              <div class="col-4">
+                <div class="p-2 rounded border text-center" style="background:#fff">
+                  <div class="fw-bold fs-4 {% if plan.gap > 0 %}text-danger{% elif plan.surplus > 0 %}text-success{% endif %}" id="res-gap">
+                    {% if plan.gap > 0 %}–{{ plan.gap }}{% elif plan.surplus > 0 %}+{{ plan.surplus }}{% else %}0{% endif %}
+                  </div>
+                  <div class="small text-muted" id="res-gap-lbl">
+                    {% if plan.gap > 0 %}Gap{% elif plan.surplus > 0 %}Surplus{% else %}Balanced{% endif %}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Per-shift breakdown -->
+            <div class="table-responsive">
+              <table class="table plan-table mb-0" id="shift-table">
+                <thead>
+                  <tr>
+                    <th>Shift</th>
+                    <th class="text-center">Min / Max</th>
+                    <th class="text-center">Effective Daily Need</th>
+                    <th class="text-center">Emps Needed</th>
+                    <th class="text-center">Qualified Now</th>
+                    <th class="text-center">FTE Equiv.</th>
+                    <th class="text-center">Risk</th>
+                  </tr>
+                </thead>
+                <tbody id="shift-tbody">
+                  {% for t in plan.templates %}
+                  <tr>
+                    <td>
+                      <span class="shift-dot dot-{{ t.shift_type }} me-1"></span>
+                      {{ t.name }}
+                      <div class="text-muted" style="font-size:.7rem;">{{ t.hours_per_shift }}h · {{ t.days_per_week }}/7 days</div>
+                    </td>
+                    <td class="text-center">{{ t.min_headcount }} / {{ t.max_headcount }}</td>
+                    <td class="text-center fw-semibold">{{ t.effective_daily }}</td>
+                    <td class="text-center fw-bold">{{ t.emps_needed }}</td>
+                    <td class="text-center">
+                      <span class="{% if t.qualified_current < t.emps_needed %}text-danger fw-bold{% elif t.qualified_current < t.emps_needed * 1.5 %}text-warning fw-semibold{% else %}text-success{% endif %}">
+                        {{ t.qualified_current }}
+                      </span>
+                    </td>
+                    <td class="text-center text-muted">{{ t.fte_needed }}</td>
+                    <td class="text-center">
+                      <span class="risk-badge risk-{{ t.risk }}">{{ t.risk }}</span>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+                <tfoot>
+                  <tr class="table-light fw-semibold">
+                    <td>Total</td>
+                    <td></td>
+                    <td></td>
+                    <td class="text-center" id="res-total-emps">{{ plan.total_recommended }}</td>
+                    <td class="text-center">{{ plan.current_headcount }}</td>
+                    <td class="text-center">{{ plan.templates | sum(attribute='fte_needed') | round(1) }}</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <p class="text-muted small mt-2">
+              <i class="bi bi-info-circle me-1"></i>
+              Absence multiplier <strong>{{ plan.absence_multiplier }}×</strong> applied.
+              {{ plan.versatile_staff }} versatile staff (≥3 skills) reduce total by ~{{ [plan.versatile_staff * 15 // 100, 0] | max }}.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ TAB 2: Coverage Matrix ═══════════════════════════════════════════ -->
+    <div class="tab-pane" id="tab-coverage">
+      <div class="d-flex align-items-center gap-2 mb-3">
+        <span class="small fw-semibold text-muted">Legend:</span>
+        <span class="cov-cell cov-ok">OK</span>
+        <span class="cov-cell cov-low">Low</span>
+        <span class="cov-cell cov-empty">Empty</span>
+        <span class="cov-cell cov-none">Not scheduled</span>
+        <div class="ms-auto d-flex align-items-center gap-2">
+          <form class="d-flex align-items-center gap-2" method="GET" action="/planning">
+            <input type="hidden" name="attrition" value="{{ attrition }}">
+            <input type="hidden" name="pto" value="{{ pto }}">
+            <input type="hidden" name="coverage" value="{{ coverage }}">
+            <input type="hidden" name="work_days" value="{{ work_days }}">
+            <label class="small text-muted">Weeks ahead:</label>
+            <select name="weeks_cov" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+              {% for w in [2,4,6,8] %}
+              <option value="{{ w }}" {% if w == weeks_cov %}selected{% endif %}>{{ w }}</option>
+              {% endfor %}
+            </select>
+          </form>
+        </div>
+      </div>
+
+      {% for week in coverage_data.weeks %}
+      <div class="mb-3">
+        <div class="d-flex align-items-center gap-2 mb-1">
+          <span class="fw-semibold small">{{ week.week_label }}</span>
+          {% if week.is_current %}<span class="badge bg-dark" style="font-size:.65rem">Current</span>{% endif %}
+          <span class="text-muted small">— {{ week.coverage_pct }}% slots covered</span>
+          <div class="ms-auto">
+            <div class="progress" style="width:100px;height:6px;">
+              <div class="progress-bar {% if week.coverage_pct >= 90 %}bg-success{% elif week.coverage_pct >= 60 %}bg-warning{% else %}bg-danger{% endif %}"
+                   style="width:{{ week.coverage_pct }}%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="table plan-table border" style="min-width:600px">
+            <thead>
+              <tr>
+                <th style="width:140px">Shift</th>
+                {% for day in week.days %}
+                <th class="text-center {% if day.is_today %}text-primary{% endif %}" style="min-width:72px">
+                  {{ day.label }}
+                </th>
+                {% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for tmpl in coverage_data.templates %}
+              <tr>
+                <td class="small">
+                  <span class="shift-dot dot-{{ tmpl.shift_type }} me-1"></span>
+                  {{ tmpl.name }}
+                </td>
+                {% for day in week.days %}
+                  {% set ns = namespace(found=false) %}
+                  {% for s in day.shifts %}
+                    {% if s.shift_id == tmpl.shift_id %}
+                      {% set ns.found = true %}
+                      <td class="text-center">
+                        <span class="cov-cell cov-{{ s.status }}" title="{{ s.actual }}/{{ s.min_hc }} staff">
+                          {{ s.actual }}/{{ s.min_hc }}
+                        </span>
+                      </td>
+                    {% endif %}
+                  {% endfor %}
+                  {% if not ns.found %}
+                  <td class="text-center"><span class="cov-cell cov-none">—</span></td>
+                  {% endif %}
+                {% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- ══ TAB 3: Skills Risk ════════════════════════════════════════════════ -->
+    <div class="tab-pane" id="tab-skills">
+      <div class="row g-3">
+        {% for sk in skills.rows %}
+        <div class="col-md-6 col-lg-4">
+          <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+              <div>
+                <div class="fw-semibold small">{{ sk.skill_name }}</div>
+                <div class="text-muted" style="font-size:.72rem;">{{ sk.category }}</div>
+              </div>
+              <span class="risk-badge risk-{{ sk.risk }}">{{ sk.risk }}</span>
+            </div>
+
+            <div class="d-flex gap-3 mb-2">
+              <div class="text-center">
+                <div class="fw-bold fs-5">{{ sk.valid_count }}</div>
+                <div class="text-muted" style="font-size:.7rem;">Certified</div>
+              </div>
+              <div class="text-center">
+                <div class="fw-bold fs-5">{{ sk.daily_need if sk.daily_need > 0 else '—' }}</div>
+                <div class="text-muted" style="font-size:.7rem;">Daily Need</div>
+              </div>
+              <div class="text-center">
+                <div class="fw-bold fs-5 {% if sk.buffer < 0 %}text-danger{% elif sk.buffer < 2 %}text-warning{% else %}text-success{% endif %}">
+                  {{ sk.buffer if sk.daily_need > 0 else '—' }}
+                </div>
+                <div class="text-muted" style="font-size:.7rem;">Buffer</div>
+              </div>
+            </div>
+
+            {% if sk.daily_need > 0 %}
+            <div class="skill-bar mb-2">
+              {% set fill_pct = [sk.valid_count / (sk.daily_need * 2) * 100, 100] | min %}
+              <div class="skill-bar-fill {% if sk.risk == 'critical' %}bg-danger{% elif sk.risk == 'high' %}bg-warning{% else %}bg-success{% endif %}"
+                   style="width:{{ fill_pct }}%"></div>
+            </div>
+            {% endif %}
+
+            {% if sk.expiring_soon %}
+            <div class="mt-1 small">
+              <i class="bi bi-clock-history text-warning me-1"></i>
+              <span class="text-warning fw-semibold">{{ sk.expiring_soon|length }} expiring:</span>
+              {% for x in sk.expiring_soon[:3] %}
+              <span class="text-muted">{{ x.name }} ({{ x.expires }})</span>{% if not loop.last %}, {% endif %}
+              {% endfor %}
+            </div>
+            {% endif %}
+            {% if sk.expired %}
+            <div class="mt-1 small">
+              <i class="bi bi-x-circle text-danger me-1"></i>
+              <span class="text-danger fw-semibold">{{ sk.expired|length }} expired</span>
+            </div>
+            {% endif %}
+
+            {% if sk.holders %}
+            <div class="mt-2 text-muted" style="font-size:.7rem;">
+              {{ sk.holders[:5] | join(', ') }}{% if sk.holders|length > 5 %} +{{ sk.holders|length - 5 }} more{% endif %}
+            </div>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- ══ TAB 4: Holiday Impact ═════════════════════════════════════════════ -->
+    <div class="tab-pane" id="tab-holidays">
+      {% if holidays.rows %}
+      <div class="table-responsive">
+        <table class="table plan-table">
+          <thead>
+            <tr>
+              <th>Holiday</th>
+              <th class="text-center">Date</th>
+              <th class="text-center">Days Away</th>
+              <th class="text-center">Multiplier</th>
+              <th class="text-center">Min Needed</th>
+              <th class="text-center">Scheduled</th>
+              <th class="text-center">PTO That Day</th>
+              <th class="text-center">Gap</th>
+              <th class="text-center">Risk</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for h in holidays.rows %}
+            <tr class="{% if h.risk == 'high' %}table-danger{% elif h.risk == 'medium' %}table-warning{% endif %}">
+              <td class="fw-semibold">{{ h.name }}</td>
+              <td class="text-center">{{ h.label }}</td>
+              <td class="text-center text-muted">{{ h.days_away }}</td>
+              <td class="text-center">
+                <span class="fw-bold {% if h.multiplier >= 2 %}text-danger{% elif h.multiplier >= 1.5 %}text-warning{% else %}text-muted{% endif %}">
+                  {{ h.multiplier }}×
+                </span>
+              </td>
+              <td class="text-center fw-semibold">{{ h.needed }}</td>
+              <td class="text-center {% if h.scheduled < h.needed %}text-danger{% else %}text-success{% endif %}">
+                {{ h.scheduled }}
+              </td>
+              <td class="text-center text-muted">{{ h.pto_count }}</td>
+              <td class="text-center">
+                {% if h.gap > 0 %}<span class="fw-bold text-danger">–{{ h.gap }}</span>{% else %}<span class="text-success">✓</span>{% endif %}
+              </td>
+              <td class="text-center">
+                <span class="risk-badge risk-{{ h.risk }}">{{ h.risk }}</span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="text-muted small mt-1">
+        <i class="bi bi-info-circle me-1"></i>
+        Gap = Min Needed − Scheduled. Multiplier above 1× means more staff required than a normal day.
+      </p>
+      {% else %}
+      <div class="text-center py-5 text-muted">
+        <i class="bi bi-calendar-check fs-1 mb-2 d-block"></i>
+        No upcoming holidays in the next 6 months.
+        <a href="/holidays" class="d-block mt-2">Add holidays →</a>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- ══ TAB 5: Recommendations ════════════════════════════════════════════ -->
+    <div class="tab-pane" id="tab-recs">
+      {% if recs %}
+        {% for rec in recs %}
+        <div class="rec-card rec-{{ rec.priority }}">
+          <div class="d-flex align-items-start gap-3">
+            <div class="mt-1">
+              <i class="bi {{ rec.icon }} fs-5
+                {% if rec.priority == 'critical' %}text-danger
+                {% elif rec.priority == 'high' %}text-warning
+                {% else %}text-primary{% endif %}"></i>
+            </div>
+            <div class="flex-grow-1">
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="fw-semibold">{{ rec.title }}</span>
+                <span class="risk-badge risk-{{ rec.priority }}">{{ rec.priority }}</span>
+              </div>
+              <div class="text-muted small">{{ rec.detail }}</div>
+            </div>
+            <a href="{{ rec.action_href }}" class="btn btn-outline-secondary btn-sm align-self-center">
+              {{ rec.action_label }}
+            </a>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+      <div class="text-center py-5 text-muted">
+        <i class="bi bi-check2-all fs-1 mb-2 d-block text-success"></i>
+        No recommendations — your team is well-staffed and risks are low.
+      </div>
+      {% endif %}
+    </div>
+
+  </div><!-- /p-3 -->
+</div><!-- /card -->
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Tab switching ────────────────────────────────────────────────────────────
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.tab).classList.add("active");
+  });
+});
+
+// ── Slider live preview + AJAX recalc ────────────────────────────────────────
+const sliders = {
+  attrition: document.getElementById("sl-attrition"),
+  pto:       document.getElementById("sl-pto"),
+  coverage:  document.getElementById("sl-coverage"),
+  workdays:  document.getElementById("sl-workdays"),
+};
+const labels = {
+  attrition: document.getElementById("lbl-attrition"),
+  pto:       document.getElementById("lbl-pto"),
+  coverage:  document.getElementById("lbl-coverage"),
+  workdays:  document.getElementById("lbl-workdays"),
+  mult:      document.getElementById("lbl-mult"),
+};
+
+function updateLabel(key) {
+  const sl = sliders[key];
+  const suffix = key === "workdays" ? "" : "%";
+  labels[key].textContent = sl.value + suffix;
+
+  // Update multiplier preview
+  const a = parseFloat(sliders.attrition.value) / 100;
+  const p = parseFloat(sliders.pto.value) / 100;
+  const m = 1.0 / Math.max(0.01, 1.0 - a - p);
+  labels.mult.textContent = m.toFixed(2) + "×";
+}
+
+// Update Apply URL reactively
+function updateApplyUrl() {
+  const btn = document.getElementById("btn-apply");
+  const url = `/planning?attrition=${sliders.attrition.value}&pto=${sliders.pto.value}` +
+              `&coverage=${sliders.coverage.value}&work_days=${sliders.workdays.value}`;
+  btn.href = url;
+}
+
+Object.keys(sliders).forEach(key => {
+  sliders[key].addEventListener("input", () => {
+    updateLabel(key);
+    updateApplyUrl();
+    debounceAjax();
+  });
+  updateLabel(key);
+});
+
+// ── AJAX live update for headcount table ──────────────────────────────────────
+let ajaxTimer = null;
+function debounceAjax() {
+  clearTimeout(ajaxTimer);
+  ajaxTimer = setTimeout(runAjax, 600);
+}
+
+function runAjax() {
+  const params = new URLSearchParams({
+    attrition: sliders.attrition.value,
+    pto:       sliders.pto.value,
+    coverage:  sliders.coverage.value,
+    work_days: sliders.workdays.value,
+  });
+  fetch(`/planning/api/headcount?${params}`)
+    .then(r => r.json())
+    .then(data => {
+      // Update summary boxes
+      document.getElementById("res-recommended").textContent = data.total_recommended;
+      document.getElementById("res-total-emps").textContent  = data.total_recommended;
+      const gap  = data.gap;
+      const surp = data.surplus;
+      const gapEl  = document.getElementById("res-gap");
+      const gapLbl = document.getElementById("res-gap-lbl");
+      if (gap > 0) {
+        gapEl.textContent  = "–" + gap;
+        gapEl.className    = "fw-bold fs-4 text-danger";
+        gapLbl.textContent = "Gap";
+      } else if (surp > 0) {
+        gapEl.textContent  = "+" + surp;
+        gapEl.className    = "fw-bold fs-4 text-success";
+        gapLbl.textContent = "Surplus";
+      } else {
+        gapEl.textContent  = "0";
+        gapEl.className    = "fw-bold fs-4";
+        gapLbl.textContent = "Balanced";
+      }
+
+      // Rebuild shift rows
+      const tbody = document.getElementById("shift-tbody");
+      tbody.innerHTML = "";
+      const riskColors = { critical:"risk-critical", high:"risk-high", medium:"risk-medium", low:"risk-low" };
+      data.templates.forEach(t => {
+        const qColor = t.qualified_current < t.emps_needed ? "text-danger fw-bold"
+                     : t.qualified_current < t.emps_needed * 1.5 ? "text-warning fw-semibold"
+                     : "text-success";
+        tbody.insertAdjacentHTML("beforeend", `
+          <tr>
+            <td><span class="shift-dot dot-${t.shift_type} me-1"></span>${t.name}
+              <div class="text-muted" style="font-size:.7rem">${t.hours_per_shift}h · ${t.days_per_week}/7 days</div>
+            </td>
+            <td class="text-center">${t.min_headcount} / ${t.max_headcount}</td>
+            <td class="text-center fw-semibold">${t.effective_daily}</td>
+            <td class="text-center fw-bold">${t.emps_needed}</td>
+            <td class="text-center"><span class="${qColor}">${t.qualified_current}</span></td>
+            <td class="text-center text-muted">${t.fte_needed}</td>
+            <td class="text-center"><span class="risk-badge ${riskColors[t.risk] || 'risk-na'}">${t.risk}</span></td>
+          </tr>
+        `);
+      });
+    })
+    .catch(() => {});
+}
+</script>
+{% endblock %}

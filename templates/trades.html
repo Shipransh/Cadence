@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Trade Requests — Shift Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <h1><i class="bi bi-arrow-left-right me-2 text-secondary"></i>Trade Requests</h1>
+  <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#initiateModal">
+    <i class="bi bi-plus me-1"></i>Initiate Trade
+  </button>
+</div>
+
+{% if pending %}
+<h5 class="mb-2">Pending Approval ({{ pending|length }})</h5>
+<div class="card mb-4">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead><tr>
+        <th>Trade ID</th><th>Status</th><th>Requester</th><th>Their Shift</th>
+        <th>Target</th><th>Their Shift</th><th>Submitted</th><th>Actions</th>
+      </tr></thead>
+      <tbody>
+        {% for t in pending %}
+        <tr>
+          <td><code>{{ t.trade_id }}</code></td>
+          <td>
+            {% if t.status == 'pending_approval' %}
+            <span class="badge badge-pending">Pending Approval</span>
+            {% elif t.status == 'pending_acceptance' %}
+            <span class="badge bg-info text-dark">Awaiting Acceptance</span>
+            {% endif %}
+          </td>
+          <td>{{ t.requester_name }}</td>
+          <td class="small">{{ t.req_date }}<br><span class="text-muted">{{ t.req_shift_name }}</span></td>
+          <td>{{ t.target_name }}</td>
+          <td class="small">{{ t.tgt_date }}<br><span class="text-muted">{{ t.tgt_shift_name }}</span></td>
+          <td class="small text-muted">{{ t.submitted_at[:10] if t.submitted_at else '—' }}</td>
+          <td>
+            {% if t.status == 'pending_approval' %}
+            <form method="POST" action="/trades/{{ t.trade_id }}/approve" class="d-inline">
+              <input type="hidden" name="manager_name" value="Manager">
+              <button type="submit" class="btn btn-success btn-action"
+                onclick="return confirm('Approve and execute this trade swap?')">Approve</button>
+            </form>
+            <button class="btn btn-danger btn-action" onclick="rejectTrade('{{ t.trade_id }}')">Reject</button>
+            {% else %}
+            <span class="text-muted small">Waiting for {{ t.target_name }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-info mb-4">No pending trade requests.</div>
+{% endif %}
+
+<h5 class="mb-2">History (last 50)</h5>
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead><tr>
+        <th>Trade ID</th><th>Status</th><th>Requester</th><th>↔ Target</th><th>Resolved</th>
+      </tr></thead>
+      <tbody>
+        {% for t in history %}
+        <tr>
+          <td><code class="small">{{ t.trade_id }}</code></td>
+          <td>
+            {% if t.status == 'approved' %}<span class="badge badge-approved">Approved</span>
+            {% elif t.status == 'declined_manager' %}<span class="badge badge-denied">Declined (Mgr)</span>
+            {% elif t.status == 'declined_peer' %}<span class="badge badge-denied">Declined (Peer)</span>
+            {% elif t.status == 'expired' %}<span class="badge badge-inactive">Expired</span>
+            {% else %}<span class="badge bg-secondary">{{ t.status }}</span>{% endif %}
+          </td>
+          <td class="small">{{ t.requester_name }} ({{ t.req_date }})</td>
+          <td class="small">{{ t.target_name }} ({{ t.tgt_date }})</td>
+          <td class="small text-muted">{{ t.resolved_at[:10] if t.resolved_at else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Initiate Trade Modal -->
+<div class="modal fade" id="initiateModal" tabindex="-1">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header">
+      <h5 class="modal-title">Initiate Trade Request</h5>
+      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    </div>
+    <form method="POST" action="/trades/initiate">
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label">Requester Schedule ID <span class="text-danger">*</span></label>
+          <input type="text" name="requester_schedule_id" class="form-control" placeholder="SCH-001" required>
+          <div class="form-text">Find this on the calendar or schedule table.</div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Target Schedule ID <span class="text-danger">*</span></label>
+          <input type="text" name="target_schedule_id" class="form-control" placeholder="SCH-002" required>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Submit Trade Request</button>
+      </div>
+    </form>
+  </div></div>
+</div>
+
+<!-- Reject Trade Modal -->
+<div class="modal fade" id="rejectModal" tabindex="-1">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Reject Trade</h5>
+      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    </div>
+    <form method="POST" id="rejectForm">
+      <div class="modal-body">
+        <input type="hidden" name="manager_name" value="Manager">
+        <div class="mb-3">
+          <label class="form-label">Reason (optional)</label>
+          <textarea name="notes" class="form-control" rows="3"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-danger">Reject Trade</button>
+      </div>
+    </form>
+  </div></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function rejectTrade(tradeId) {
+  document.getElementById('rejectForm').action = '/trades/' + tradeId + '/reject';
+  new bootstrap.Modal(document.getElementById('rejectModal')).show();
+}
+</script>
+{% endblock %}

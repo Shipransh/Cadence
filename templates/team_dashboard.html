@@ -1,0 +1,169 @@
+{% extends "base_public.html" %}
+{% block title %}Team Dashboard — Shift Scheduler{% endblock %}
+
+{% block content %}
+<style>
+  /* ── Calendar chrome ─────────────────────────────────────── */
+  .cal-wrap   { overflow-x: auto; }
+  .cal-table  { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 720px; }
+
+  /* Header row */
+  .cal-table thead th {
+    background: #1a1d20; color: #fff;
+    font-size: .78rem; font-weight: 600;
+    padding: .55rem .6rem; text-align: center;
+    position: sticky; top: 0; z-index: 10;
+  }
+  .cal-table thead th.today-col { background: #185FA5; }
+  .cal-table thead th.name-col  { text-align: left; min-width: 130px; }
+
+  /* Body cells */
+  .cal-table tbody td {
+    border-bottom: 1px solid #e5e7eb;
+    border-right: 1px solid #e5e7eb;
+    padding: .35rem .5rem;
+    vertical-align: top;
+    font-size: .82rem;
+  }
+  .cal-table tbody td.name-col {
+    font-weight: 600; color: #374151;
+    background: #fafafa;
+    white-space: nowrap;
+    position: sticky; left: 0; z-index: 5;
+    border-right: 2px solid #d1d5db;
+  }
+  .cal-table tbody td.today-col { background: #eff6ff; }
+  .cal-table tbody tr:hover td  { background: #f9fafb; }
+  .cal-table tbody tr:hover td.today-col { background: #dbeafe; }
+  .cal-table tbody tr:hover td.name-col  { background: #f3f4f6; }
+
+  /* Shift pill inside a cell */
+  .shift-pill {
+    display: inline-block; color: #fff;
+    border-radius: 4px; padding: .18rem .45rem;
+    font-size: .75rem; font-weight: 600;
+    white-space: nowrap; margin-bottom: 2px;
+  }
+  .pto-pill   { background: #888780; }
+  .backup-tag { display: block; color: #059669; font-size: .7rem; padding-left: 2px; }
+
+  /* Summary strip */
+  .summary-strip { display: flex; gap: 0; }
+  .summary-day   {
+    flex: 1; border-right: 1px solid #e5e7eb;
+    padding: .6rem .5rem; text-align: center; min-width: 90px;
+  }
+  .summary-day:last-child { border-right: none; }
+  .summary-day.today-day  { background: #eff6ff; }
+  .summary-day .day-lbl   { font-size: .7rem; color: #6b7280; font-weight: 600; text-transform: uppercase; }
+  .summary-day .day-date  { font-size: 1.1rem; font-weight: 800; color: #111827; line-height: 1; margin: .1rem 0 .4rem; }
+  .summary-count-row      { display: flex; gap: 3px; justify-content: center; flex-wrap: wrap; }
+  .summary-badge          { display: inline-block; padding: .15rem .4rem; border-radius: 99px;
+                             color: #fff; font-size: .68rem; font-weight: 700; }
+</style>
+
+<!-- Header -->
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <h5 class="fw-bold mb-0">Team Dashboard</h5>
+    <div class="text-muted" style="font-size:.85rem;">{{ today_label }}</div>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <a href="/?week={{ prev_week }}" class="btn btn-outline-secondary btn-sm px-2"><i class="bi bi-chevron-left"></i></a>
+    <span class="fw-semibold" style="font-size:.9rem; white-space:nowrap;">{{ week_label }}</span>
+    <a href="/?week={{ next_week }}" class="btn btn-outline-secondary btn-sm px-2"><i class="bi bi-chevron-right"></i></a>
+  </div>
+</div>
+
+{% if not has_schedule %}
+<div class="alert alert-light border text-center py-4">
+  <i class="bi bi-calendar-x fs-2 d-block mb-2 text-muted opacity-50"></i>
+  No published schedule for this week.
+  <a href="/manager" class="ms-1">Publish one from the Manager view →</a>
+</div>
+
+{% else %}
+
+<!-- ── Day summary strip ──────────────────────────────────── -->
+<div class="card mb-3" style="overflow:hidden;">
+  <div class="summary-strip">
+    {% for day in day_summaries %}
+    <div class="summary-day {% if day.is_today %}today-day{% endif %}">
+      <div class="day-lbl">{{ day.weekday }}</div>
+      <div class="day-date {% if day.is_today %}text-primary{% endif %}">{{ day.label }}</div>
+      <div class="summary-count-row">
+        {% for s in day.shifts %}
+        <span class="summary-badge" style="background:{{ s.color }};" title="{{ s.label }}">{{ s.count }}</span>
+        {% endfor %}
+        {% if not day.shifts %}
+        <span style="font-size:.7rem; color:#d1d5db;">—</span>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ── Per-employee calendar grid ────────────────────────── -->
+<div class="card">
+  <div class="cal-wrap">
+    <table class="cal-table">
+      <thead>
+        <tr>
+          <th class="name-col">Employee</th>
+          {% for i in range(week_dates|length) %}
+          <th class="{% if week_dates_iso[i] == today %}today-col{% endif %}">
+            {{ week_dates_full[i] }}
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in cal_rows %}
+        <tr>
+          <td class="name-col">{{ row.name }}</td>
+          {% for cell in row.cells %}
+          <td class="{% if cell.is_today %}today-col{% endif %}">
+            {% if cell.on_pto %}
+              <span class="shift-pill pto-pill">PTO</span>
+            {% endif %}
+            {% for sh in cell.shifts %}
+              <div>
+                <span class="shift-pill" style="background:{{ sh.color }};">
+                  {{ sh.name }}
+                  {% if sh.start %}<span style="opacity:.8; font-weight:400;"> {{ sh.start }}–{{ sh.end }}</span>{% endif %}
+                </span>
+                {% if sh.break_min %}
+                  <span style="font-size:.68rem; color:#6b7280;" title="Break"> · {{ sh.break_min }}m break</span>
+                {% endif %}
+                {% for b in sh.backups %}
+                  <span class="backup-tag"><i class="bi bi-person-check-fill me-1"></i>{{ b }}</span>
+                {% endfor %}
+              </div>
+            {% endfor %}
+            {% if not cell.shifts and not cell.on_pto %}
+              <span style="color:#e5e7eb; font-size:.75rem;">—</span>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+        {% if not cal_rows %}
+        <tr><td colspan="8" class="text-center text-muted py-4">No active employees.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Legend -->
+<div class="mt-2 d-flex flex-wrap gap-3" style="font-size:.78rem; color:#6b7280;">
+  <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#185FA5;"></span> Normal</span>
+  <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#BA7517;"></span> Early AM</span>
+  <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#534AB7;"></span> Night</span>
+  <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#A32D2D;"></span> Overnight</span>
+  <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#888780;"></span> PTO</span>
+  <span><i class="bi bi-person-check-fill text-success"></i> Backup assigned</span>
+</div>
+{% endif %}
+{% endblock %}

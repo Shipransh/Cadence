@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Holidays{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <h1><i class="bi bi-calendar-event-fill me-2 text-secondary"></i>Holidays &amp; Blackouts</h1>
+  <div class="d-flex gap-2">
+    <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#importModal">
+      <i class="bi bi-upload me-1"></i>Import CSV
+    </button>
+    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addModal">
+      <i class="bi bi-plus me-1"></i>Add Holiday
+    </button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body p-0">
+    {% if holidays %}
+    <table class="table table-hover mb-0">
+      <thead class="table-light">
+        <tr><th>Date</th><th>Name</th><th>Type</th><th>Coverage</th><th>Notes</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for h in holidays %}
+        <tr>
+          <td class="small fw-medium">{{ h.date }}</td>
+          <td class="small">{{ h.name }}</td>
+          <td>
+            {% if h.type == 'blackout' %}
+              <span class="badge bg-dark">Blackout</span>
+            {% elif h.type == 'public' %}
+              <span class="badge bg-primary-subtle text-primary-emphasis">Public</span>
+            {% else %}
+              <span class="badge bg-secondary-subtle text-secondary-emphasis">Company</span>
+            {% endif %}
+          </td>
+          <td class="small text-muted">
+            {% if h.coverage_multiplier == '0.0' or h.coverage_multiplier == '0' %}
+              <span class="text-danger">Closed</span>
+            {% elif h.coverage_multiplier == '1.0' or h.coverage_multiplier == '1' %}
+              Normal
+            {% else %}
+              {{ h.coverage_multiplier }}×
+            {% endif %}
+          </td>
+          <td class="text-muted small">{{ h.notes or '—' }}</td>
+          <td class="text-end">
+            <form method="POST" action="/holidays/{{ h.holiday_id }}/delete"
+                  onsubmit="return confirm('Remove {{ h.name }}?')">
+              <button class="btn btn-outline-danger btn-action">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="text-center text-muted py-5">
+      <i class="bi bi-calendar-event fs-1 d-block mb-2 opacity-25"></i>
+      No holidays added yet.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Add Modal -->
+<div class="modal fade" id="addModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form method="POST" action="/holidays" class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Add Holiday / Blackout</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2 mb-3">
+          <div class="col">
+            <label class="form-label small">Date <span class="text-danger">*</span></label>
+            <input name="date" type="date" class="form-control form-control-sm" required>
+          </div>
+          <div class="col">
+            <label class="form-label small">Type</label>
+            <select name="type" class="form-select form-select-sm">
+              <option value="public">Public</option>
+              <option value="company">Company</option>
+              <option value="blackout">Blackout</option>
+            </select>
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small">Name <span class="text-danger">*</span></label>
+          <input name="name" class="form-control form-control-sm" required placeholder="e.g. Christmas Day">
+        </div>
+        <div class="mb-3">
+          <label class="form-label small">Coverage Multiplier</label>
+          <input name="coverage_multiplier" type="number" class="form-control form-control-sm"
+                 value="1.0" min="0" max="3" step="0.1">
+          <div class="form-text">1.0 = normal · 1.5 = need 50% more staff · 0.0 = closed</div>
+        </div>
+        <div class="mb-0">
+          <label class="form-label small">Notes</label>
+          <input name="notes" class="form-control form-control-sm">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Add</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Import Modal -->
+<div class="modal fade" id="importModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form method="POST" action="/holidays/import" enctype="multipart/form-data" class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Import Holidays from CSV / Excel</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted small mb-3">File must have columns: <code>date</code>, <code>name</code>.
+          Optional: <code>type</code>, <code>coverage_multiplier</code>, <code>notes</code>.</p>
+        <input type="file" name="file" class="form-control" accept=".csv,.xlsx" required>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Import</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

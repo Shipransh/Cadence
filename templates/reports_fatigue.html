@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Fatigue Report — Shift Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <h1><i class="bi bi-battery-half me-2 text-secondary"></i>Fatigue Report</h1>
+  <div class="d-flex align-items-center gap-2">
+    <a href="/reports/fatigue?week={{ prev_week }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-chevron-left"></i></a>
+    <span class="fw-semibold">Week of {{ week_label }}</span>
+    <a href="/reports/fatigue?week={{ next_week }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-chevron-right"></i></a>
+  </div>
+</div>
+
+{% set total_errors = results | sum(attribute='error_count') %}
+{% set total_warnings = results | sum(attribute='warning_count') %}
+
+<div class="row g-3 mb-3">
+  <div class="col-sm-4">
+    <div class="card p-3 text-center">
+      <div class="text-muted small">Hard Violations</div>
+      <div class="fs-2 fw-bold {% if total_errors > 0 %}text-danger{% else %}text-success{% endif %}">{{ total_errors }}</div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card p-3 text-center">
+      <div class="text-muted small">Warnings</div>
+      <div class="fs-2 fw-bold {% if total_warnings > 0 %}text-warning{% endif %}">{{ total_warnings }}</div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card p-3 text-center">
+      <div class="text-muted small">Employees Checked</div>
+      <div class="fs-2 fw-bold">{{ results|length }}</div>
+    </div>
+  </div>
+</div>
+
+{% if total_errors == 0 and total_warnings == 0 %}
+<div class="alert alert-success"><i class="bi bi-check-circle me-2"></i>No fatigue issues found for this week.</div>
+{% else %}
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead><tr><th>Employee</th><th>Errors</th><th>Warnings</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for r in results if r.flags %}
+        <tr>
+          <td><strong>{{ r.name }}</strong></td>
+          <td>{% if r.error_count %}<span class="badge bg-danger">{{ r.error_count }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          <td>{% if r.warning_count %}<span class="badge bg-warning text-dark">{{ r.warning_count }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          <td>
+            {% for flag in r.flags %}
+            <div class="d-flex align-items-start gap-1 mb-1">
+              <span class="badge {% if flag.severity == 'error' %}bg-danger{% else %}bg-warning text-dark{% endif %}" style="font-size:.65rem;margin-top:.15rem">{{ flag.rule }}</span>
+              <span class="small">{{ flag.detail }}</span>
+            </div>
+            {% endfor %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

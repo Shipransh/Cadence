@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Schedule Preview — Shift Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <h1><i class="bi bi-eye me-2 text-secondary"></i>Schedule Preview — {{ week_label }}</h1>
+  <a href="/schedule?week={{ week_start }}" class="btn btn-outline-secondary btn-sm">← Back to Calendar</a>
+</div>
+
+{% if not preview %}
+<div class="alert alert-warning">No generated schedule found. <a href="/schedule?week={{ week_start }}">Generate one first.</a></div>
+{% else %}
+
+{% set health = preview.health %}
+{% set slots = preview.schedule %}
+{% set unassigned = preview.unassigned_slots %}
+
+<div class="row g-3 mb-3">
+  <div class="col-sm-3">
+    <div class="card p-3 text-center">
+      <div class="text-muted small">Assigned Slots</div>
+      <div class="fs-2 fw-bold text-primary">{{ slots|length }}</div>
+    </div>
+  </div>
+  <div class="col-sm-3">
+    <div class="card p-3 text-center">
+      <div class="text-muted small">Coverage Gaps</div>
+      <div class="fs-2 fw-bold {% if health.coverage_gaps > 0 %}text-danger{% else %}text-success{% endif %}">{{ health.coverage_gaps }}</div>
+    </div>
+  </div>
+  <div class="col-sm-6 d-flex align-items-center justify-content-end gap-2">
+    <form method="POST" action="/schedule/publish" onsubmit="return confirm('Publish this schedule? This will overwrite any existing draft for this week.')">
+      <input type="hidden" name="week_start" value="{{ week_start }}">
+      <button type="submit" class="btn btn-success">
+        <i class="bi bi-check2-circle me-1"></i>Approve &amp; Publish
+      </button>
+    </form>
+    <form method="POST" action="/schedule/generate">
+      <input type="hidden" name="week_start" value="{{ week_start }}">
+      <button type="submit" class="btn btn-outline-primary">
+        <i class="bi bi-arrow-clockwise me-1"></i>Regenerate
+      </button>
+    </form>
+  </div>
+</div>
+
+{% if unassigned %}
+<div class="alert alert-danger mb-3">
+  <strong>{{ unassigned|length }} slot(s) could not be filled:</strong>
+  <ul class="mb-0 mt-1">
+    {% for u in unassigned %}
+    <li>{{ u.date }} — {{ u.shift_name }}: need {{ u.needed }}, assigned {{ u.assigned }} (gap {{ u.gap }})</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header fw-semibold">Draft Schedule</div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Day</th>
+          <th>Shift</th>
+          <th>Employee</th>
+          <th>Time</th>
+          <th>Tags</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in slots | sort(attribute='date') %}
+        {% set emp = employees.get(row.employee_id, {}) %}
+        {% set tmpl = templates.get(row.shift_id, {}) %}
+        <tr>
+          <td>{{ row.date }}</td>
+          <td class="text-muted small">
+            {% set dow = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}
+            {{ row.date }}
+          </td>
+          <td><span class="badge badge-{{ tmpl.get('shift_type', 'normal') }}">{{ tmpl.get('name', row.shift_id) }}</span></td>
+          <td>{{ emp.get('name', row.employee_id) }}</td>
+          <td class="text-muted small">{{ tmpl.get('start_time', '') }}–{{ tmpl.get('end_time', '') }}</td>
+          <td>
+            {% if row.shift_type_tags %}
+              {% for tag in row.shift_type_tags.split(',') if tag %}
+              <span class="badge bg-secondary text-white" style="font-size:.7rem">{{ tag }}</span>
+              {% endfor %}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

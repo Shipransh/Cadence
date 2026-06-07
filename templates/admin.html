@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Admin — Change Passwords{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1><i class="bi bi-shield-lock-fill me-2 text-secondary"></i>Admin Panel</h1>
+  <p class="text-muted small mb-0">Change persona passwords. You cannot view existing passwords — only replace them.</p>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+  {% for cat, msg in messages %}
+  <div class="alert alert-{{ 'success' if cat == 'success' else 'danger' }} py-2 mb-3">{{ msg }}</div>
+  {% endfor %}
+{% endif %}
+{% endwith %}
+
+<div class="row g-3" style="max-width:680px;">
+  <div class="col-12">
+    <div class="alert alert-light border small mb-2">
+      <i class="bi bi-info-circle me-1"></i>
+      Enter a new password only for the persona you want to change. Leave blank to keep the current password.
+      Minimum 6 characters.
+    </div>
+  </div>
+
+  <form method="POST" action="/admin" class="col-12">
+    {% for role, label, hint in [
+        ('manager', 'Manager', 'Team leads who can view and edit schedules'),
+        ('planner', 'Business Planner', 'Access to staffing planning tools'),
+        ('admin',   'Admin',   'Can change passwords — this password')
+    ] %}
+    <div class="card mb-3 p-3">
+      <div class="fw-semibold small mb-1">{{ label }}</div>
+      <div class="text-muted small mb-2">{{ hint }}</div>
+      <div class="row g-2">
+        <div class="col-md-6">
+          <label class="form-label small">New password</label>
+          <input type="password" name="pw_{{ role }}" class="form-control form-control-sm"
+                 placeholder="Leave blank to keep current" autocomplete="new-password">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small">Confirm password</label>
+          <input type="password" name="pw_{{ role }}_confirm" class="form-control form-control-sm"
+                 placeholder="Repeat new password" autocomplete="new-password">
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+
+    <button type="submit" class="btn btn-primary">Update Passwords</button>
+    <a href="/manager" class="btn btn-outline-secondary ms-2">Cancel</a>
+  </form>
+</div>
+{% endblock %}

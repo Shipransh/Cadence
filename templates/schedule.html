@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+{% block title %}Schedule — Shift Scheduler{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <h1><i class="bi bi-calendar3 me-2 text-secondary"></i>Schedule</h1>
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <a href="/schedule?week={{ prev_week }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-chevron-left"></i></a>
+    <span class="fw-semibold">Week of {{ week_label }}</span>
+    <a href="/schedule?week={{ next_week }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-chevron-right"></i></a>
+    <a href="/schedule?week={{ week_start }}" class="btn btn-outline-primary btn-sm ms-1">
+      <i class="bi bi-calendar-week me-1"></i>Today's Week
+    </a>
+  </div>
+</div>
+
+{% if pending_trades > 0 or pending_pto > 0 %}
+<div class="alert alert-warning py-2 mb-3">
+  {% if pending_trades %}<a href="/trades" class="me-3"><i class="bi bi-arrow-left-right me-1"></i>{{ pending_trades }} trade(s) awaiting approval</a>{% endif %}
+  {% if pending_pto %}<a href="/pto"><i class="bi bi-calendar-minus me-1"></i>{{ pending_pto }} PTO request(s) pending</a>{% endif %}
+</div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+  <div class="col-md-6">
+    <div class="card p-3">
+      <h6 class="fw-semibold mb-2">Generate Schedule</h6>
+      <form method="POST" action="/schedule/generate" class="d-flex flex-wrap gap-2 align-items-end">
+        <div>
+          <label class="form-label small mb-1">Week starting</label>
+          <input type="date" name="week_start" class="form-control form-control-sm" value="{{ week_start }}" required>
+        </div>
+        <div>
+          <label class="form-label small mb-1">Seed (optional)</label>
+          <input type="number" name="seed" class="form-control form-control-sm" style="width:90px" placeholder="random">
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-cpu me-1"></i>Generate
+        </button>
+      </form>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card p-3">
+      <h6 class="fw-semibold mb-2">Actions</h6>
+      <div class="d-flex gap-2 flex-wrap">
+        <a href="/export/pptx?week={{ week_start }}" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-file-earmark-ppt me-1"></i>Export PPTX
+        </a>
+        <a href="/reports/health?week={{ week_start }}" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-clipboard-check me-1"></i>Health Check
+        </a>
+        <a href="/reports/fatigue?week={{ week_start }}" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-battery-half me-1"></i>Fatigue Report
+        </a>
+        <a href="/api/whatif-ui?week={{ week_start }}" class="btn btn-outline-secondary btn-sm" id="whatifBtn" onclick="openWhatIf(event)">
+          <i class="bi bi-question-circle me-1"></i>What-If
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Hours RAG -->
+{% if hours_rag %}
+<div class="card mb-3">
+  <div class="card-header py-2 d-flex justify-content-between align-items-center">
+    <span class="fw-semibold small">Weekly Hours — {{ week_label }}</span>
+    <span class="small text-muted">
+      <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#16a34a;"></span> ±5%
+      <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#d97706;" class="ms-1"></span> ±10%
+      <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#dc2626;" class="ms-1"></span> &gt;10%
+    </span>
+  </div>
+  <div class="card-body p-0">
+    <div class="d-flex flex-wrap">
+      {% for r in hours_rag %}
+      {% set dot_color = '#16a34a' if r.rag == 'green' else ('#d97706' if r.rag == 'yellow' else '#dc2626') %}
+      <div class="px-3 py-2 border-end border-bottom d-flex align-items-center gap-2" style="min-width:160px;">
+        <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:{{ dot_color }};flex-shrink:0;"></span>
+        <div>
+          <div class="small fw-medium" style="line-height:1.2;">{{ r.name }}</div>
+          <div style="font-size:.72rem; color:#6b7280;">{{ r.scheduled_hours }}h / {{ r.target_hours }}h</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- FullCalendar -->
+<div class="card p-0" style="overflow:hidden">
+  <div id="calendar"></div>
+</div>
+
+<!-- What-If Panel -->
+<div id="whatifPanel" class="card mt-3 p-3" style="display:none">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h6 class="fw-semibold mb-0">What-If Simulator</h6>
+    <button class="btn btn-sm btn-outline-secondary" onclick="closeWhatIf()">Close</button>
+  </div>
+  <p class="text-muted small mb-2">Select employees to mark absent, then run simulation.</p>
+  <div id="absentList" class="d-flex flex-wrap gap-2 mb-2"></div>
+  <button class="btn btn-warning btn-sm" onclick="runWhatIf()"><i class="bi bi-play-fill me-1"></i>Run Simulation</button>
+  <div id="whatifResults" class="mt-3"></div>
+</div>
+
+<!-- Shift detail modal -->
+<div class="modal fade" id="shiftModal" tabindex="-1">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header">
+      <h5 class="modal-title">Shift Details</h5>
+      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    </div>
+    <div class="modal-body" id="shiftModalBody"></div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+      <button type="button" class="btn btn-danger btn-sm" id="cancelShiftBtn" style="display:none" onclick="cancelShift()">Cancel Shift</button>
+    </div>
+  </div></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/main.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
+<script>
+const WEEK_START = '{{ week_start }}';
+let calendar;
+let selectedAbsent = new Set();
+let currentShiftId = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+  const el = document.getElementById('calendar');
+  calendar = new FullCalendar.Calendar(el, {
+    initialView: 'timeGridWeek',
+    initialDate: WEEK_START,
+    headerToolbar: { left: '', center: 'title', right: '' },
+    height: 'auto',
+    slotMinTime: '06:00:00',
+    slotMaxTime: '26:00:00',
+    allDaySlot: true,
+    editable: true,
+    eventSources: [{
+      url: `/api/schedule/events?week=${WEEK_START}`,
+      failure: function() { console.error('Failed to load events'); }
+    }],
+    eventClick: function(info) {
+      showShiftDetail(info.event);
+    },
+    eventDrop: function(info) {
+      const eid = info.event.extendedProps.employee_id;
+      const newDate = info.event.startStr.split('T')[0];
+      fetch('/api/schedule/move', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          schedule_id: info.event.id,
+          new_employee_id: eid,
+          new_date: newDate
+        })
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (!data.ok) {
+          info.revert();
+          alert('Cannot move: ' + data.errors.map(e => e.detail || e).join(', '));
+        } else if (data.warnings && data.warnings.length) {
+          if (!confirm('Warnings:\n' + data.warnings.map(w => w.detail || w).join('\n') + '\n\nProceed?')) {
+            info.revert();
+          }
+        }
+      })
+      .catch(() => info.revert());
+    }
+  });
+  calendar.render();
+  loadAbsentEmployees();
+});
+
+function showShiftDetail(event) {
+  const props = event.extendedProps;
+  const body = `
+    <dl class="row mb-0">
+      <dt class="col-sm-4">Employee</dt><dd class="col-sm-8">${props.employee_name || props.employee_id}</dd>
+      <dt class="col-sm-4">Shift</dt><dd class="col-sm-8">${event.title.split(' — ')[0]}</dd>
+      <dt class="col-sm-4">Date</dt><dd class="col-sm-8">${event.startStr.split('T')[0]}</dd>
+      <dt class="col-sm-4">Time</dt><dd class="col-sm-8">${event.startStr.split('T')[1]?.substring(0,5) || ''} – ${event.endStr?.split('T')[1]?.substring(0,5) || ''}</dd>
+      <dt class="col-sm-4">Status</dt><dd class="col-sm-8"><span class="badge bg-secondary">${props.status}</span></dd>
+      <dt class="col-sm-4">Type</dt><dd class="col-sm-8">${props.shift_type}</dd>
+    </dl>`;
+  document.getElementById('shiftModalBody').innerHTML = body;
+  currentShiftId = event.id;
+  const cancelBtn = document.getElementById('cancelShiftBtn');
+  if (props.status === 'published' || props.status === 'draft') {
+    cancelBtn.style.display = '';
+  } else {
+    cancelBtn.style.display = 'none';
+  }
+  new bootstrap.Modal(document.getElementById('shiftModal')).show();
+}
+
+function cancelShift() {
+  if (!currentShiftId || !confirm('Cancel this shift?')) return;
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = `/schedule/${currentShiftId}/cancel`;
+  const wk = document.createElement('input');
+  wk.type = 'hidden'; wk.name = 'week_start'; wk.value = WEEK_START;
+  form.appendChild(wk);
+  document.body.appendChild(form);
+  form.submit();
+}
+
+function openWhatIf(e) {
+  e.preventDefault();
+  document.getElementById('whatifPanel').style.display = '';
+  document.getElementById('whatifPanel').scrollIntoView({behavior: 'smooth'});
+}
+function closeWhatIf() {
+  document.getElementById('whatifPanel').style.display = 'none';
+}
+
+function loadAbsentEmployees() {
+  fetch('/api/schedule/events?week=' + WEEK_START)
+    .then(r => r.json())
+    .then(events => {
+      const empMap = {};
+      events.forEach(e => {
+        if (e.extendedProps.employee_id && e.extendedProps.employee_name) {
+          empMap[e.extendedProps.employee_id] = e.extendedProps.employee_name;
+        }
+      });
+      const container = document.getElementById('absentList');
+      container.innerHTML = '';
+      Object.entries(empMap).forEach(([eid, name]) => {
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-sm btn-outline-secondary';
+        btn.textContent = name;
+        btn.dataset.eid = eid;
+        btn.onclick = function() {
+          if (selectedAbsent.has(eid)) {
+            selectedAbsent.delete(eid);
+            btn.className = 'btn btn-sm btn-outline-secondary';
+          } else {
+            selectedAbsent.add(eid);
+            btn.className = 'btn btn-sm btn-danger';
+          }
+        };
+        container.appendChild(btn);
+      });
+    });
+}
+
+function runWhatIf() {
+  fetch('/api/whatif', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ week_start: WEEK_START, absent_employee_ids: Array.from(selectedAbsent) })
+  })
+  .then(r => r.json())
+  .then(data => {
+    const el = document.getElementById('whatifResults');
+    if (!data.coverage_gaps || data.coverage_gaps.length === 0) {
+      el.innerHTML = '<div class="alert alert-success py-2">No coverage gaps with selected absences.</div>';
+      return;
+    }
+    let html = `<div class="alert alert-warning py-2 mb-2"><strong>${data.coverage_gaps.length} gap(s)</strong> — ${data.total_hour_deficit}h deficit</div>`;
+    html += '<div class="list-group">';
+    data.coverage_gaps.forEach(g => {
+      html += `<div class="list-group-item list-group-item-danger py-2">
+        <strong>${g.date} — ${g.shift_name}</strong>
+        <span class="text-muted small ms-2">need ${g.required_headcount}, have ${g.available_headcount}</span>`;
+      if (g.backup_options?.length) {
+        html += '<div class="mt-1 small">Backup options: ' +
+          g.backup_options.map(b => `<span class="badge bg-secondary me-1">${b.name} (${b.type})</span>`).join('') +
+          '</div>';
+      }
+      html += '</div>';
+    });
+    html += '</div>';
+    el.innerHTML = html;
+  });
+}
+</script>
+{% endblock %}
